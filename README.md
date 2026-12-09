@@ -1,6 +1,7 @@
 # Jarvis — Personal AI Desktop & Telegram Assistant
 
-![Status](https://shields.io) ![Version](https://shields.io)
+> **Status:** Active Development | **Version:** v3.0 | **Platform:** Windows & Linux
+
 
 
 Jarvis is a personal AI assistant for Windows and Linux built in Python. You can interact with it by voice or text through a desktop interface—or message it remotely via Telegram. It answers both on screen and out loud, and can safely act on your computer using 34 built-in tools.
