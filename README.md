@@ -46,7 +46,7 @@ Jarvis is built with strict guardrails to prevent unintended actions or data lea
 * `jarvis_access.py` — Access list enforcement, blocklist rules, and file-system tools.
 * `jarvis_extra_pt2.py` — Extended suite of 20 productivity, web, document, and system tools.
 * `jarvis_telegram.py` — Remote Telegram bot interface.
-* `jarvis_config.py` *(ignored in Git)* — Local user preferences and overrides.
+* `jarvis_config.example.py` — Local user preferences and overrides(Rename it to `jarvis_config.py`).
 
 ---
 
