@@ -62,11 +62,19 @@ python -m playwright install chromium
 ollama pull llama3.2:1b
 ```
 
-### 2. Set Environment Variables
+### 2. Set Environment Variables (never paste them directly into the code):
+**Google Gemini API Key (Required):** Create a free key at [Google AI Studio API Keys](https://aistudio.google.com/apikey) (sign in with your Google account and click **Create API key**).
+* **OpenRouter API Key (Optional Backup):** Create a free key at [OpenRouter API Keys](https://openrouter.ai) (sign in and click **Create Key** to use free router models).
 Store your API keys as system environment variables rather than hardcoding them:
+for windows;
 ```cmd
 setx GEMINI_API_KEY "your-gemini-key"
 setx OPENROUTER_API_KEY "your-openrouter-key"
+```
+for macOS/Linux;
+```bash
+export GEMINI_API_KEY="your-gemini-key"
+export OPENROUTER_API_KEY="your-openrouter-key"
 ```
 
 ### 3. Run Jarvis
