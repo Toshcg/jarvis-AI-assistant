@@ -63,7 +63,7 @@ ollama pull llama3.2:1b
 ```
 
 ### 2. Set Environment Variables (never paste them directly into the code):
-**Google Gemini API Key (Required):** Create a free key at [Google AI Studio API Keys](https://aistudio.google.com/apikey) (sign in with your Google account and click **Create API key**).
+* **Google Gemini API Key (Required):** Create a free key at [Google AI Studio API Keys](https://aistudio.google.com/apikey) (sign in with your Google account and click **Create API key**).
 * **OpenRouter API Key (Optional Backup):** Create a free key at [OpenRouter API Keys](https://openrouter.ai) (sign in and click **Create Key** to use free router models).
 Store your API keys as system environment variables rather than hardcoding them:
 for windows;
