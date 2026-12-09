@@ -73,6 +73,7 @@ Open a new Command Prompt in the project folder and launch the app:
 ```cmd
 python "PathTo/jarvis.py"
 ```
+Make sure all the files in project structure are saved in the same folder.
 
 ---
 
