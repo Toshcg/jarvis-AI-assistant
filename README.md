@@ -97,3 +97,12 @@ Jarvis is under active development. Planned upgrades focus on UI polish, faster 
 * **Modular Plugin Architecture:** Dedicated plugin folder so custom tools can be dropped in without editing core files.
 * **Expanded Toolset:** Database querying, controlled HTTP/API requests, folder watching, scheduled background tasks, webcam snapshots, and approval-gated code execution.
 * **Standalone Packaging:** One-click installable desktop package for Windows and Linux.
+
+---
+
+## Support & Feedback
+
+Encountered a bug, setup issue, or have a suggestion for future updates?
+
+* **Report an Issue:** Open a ticket directly in the [Issues](../../issues) tab of this repository.
+* **GitHub Profile:** Connect or view more projects via my [GitHub Profile](https://github.com).
