@@ -1,5 +1,8 @@
 # Jarvis — Personal AI Desktop & Telegram Assistant
 
+![Status](https://shields.io) ![Version](https://shields.io)
+
+
 Jarvis is a personal AI assistant for Windows and Linux built in Python. You can interact with it by voice or text through a desktop interface—or message it remotely via Telegram. It answers both on screen and out loud, and can safely act on your computer using 34 built-in tools.
 
 ---
@@ -73,8 +76,22 @@ python "PathTo/jarvis.py"
 
 ---
 
-## Roadmap
-* Persistent conversation history with automatic summaries
-* File edit version history and scheduled background tasks
-* Plugin folder architecture for custom user tools
-* Wake-word detection and standalone desktop packaging
+## Roadmap & Upcoming Updates
+
+Jarvis is under active development. Planned upgrades focus on UI polish, faster execution, and expanded autonomous capabilities:
+
+### UI & User Experience
+* **Next-Gen Desktop Interface:** Modernized layout, smoother animations, and richer visual feedback for active tools and tasks.
+* **Hands-Free Wake Word:** Always-on local wake-word detection so you can trigger Jarvis without clicking a button.
+* **Guest Mode:** Safe, restricted profile mode allowing another person to interact with Jarvis without accessing private files.
+
+### Overall Performance & Reliability
+* **Faster Startup & Response Times:** Optimized background loading, lower memory footprint on 8 GB systems, and reduced latency across voice and text pipelines.
+* **Persistent Conversations:** Saved chat history across sessions with automatic conversation summaries.
+* **File Edit Version History:** Automatic snapshots before file modifications so changes can be reviewed or rolled back easily.
+
+### High-Capability AI & Automation
+* **Stronger Reasoning & Fact-Checking:** Multi-step planning and verification checks to reduce hallucinations.
+* **Modular Plugin Architecture:** Dedicated plugin folder so custom tools can be dropped in without editing core files.
+* **Expanded Toolset:** Database querying, controlled HTTP/API requests, folder watching, scheduled background tasks, webcam snapshots, and approval-gated code execution.
+* **Standalone Packaging:** One-click installable desktop package for Windows and Linux.
