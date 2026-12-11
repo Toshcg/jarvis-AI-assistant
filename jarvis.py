@@ -23,7 +23,11 @@ import sounddevice as sd
 import jarvis_access as access
 import jarvis_extra_pt2 as extra
 import jarvis_memory as memory
-from jarvis_ui import App
+import jarvis_plugins as plugins
+import jarvis_tools_b as phaseb
+import jarvis_background as background
+import jarvis_senses as senses
+# the window (jarvis_web or jarvis_ui) is chosen inside main()
 
 IS_WINDOWS = sys.platform == "win32"
 
@@ -43,6 +47,20 @@ MAX_HISTORY = 40                          # a longer chat gets its oldest part s
 KEEP_RECENT = 16                          # how many recent messages stay word for word
 AUTO_SUMMARISE = True                     # summarise a chat when you start a new one (uses one request)
 RECENT_CHATS_IN_PROMPT = 4                # how many past chat summaries Jarvis sees
+ALERTS_ENABLED = True                     # warn about low battery, a full disk, a busy CPU, lost internet and limits
+ALERTS_TO_PHONE = False                   # also send alerts to your phone over Telegram
+TASKS_ENABLED = True                      # run scheduled tasks
+TASKS_TO_PHONE = True                     # send scheduled task results to your phone over Telegram
+MAX_TASK_RUNS_PER_DAY = 20                # a cap, because every run uses AI requests
+WAKE_WORD = False                         # True turns the wake word on at start
+WEB_REQUEST_ALLOW = []                    # sites where GET requests need no approval, for example ["api.github.com"]
+BROWSER_ALLOW = []                        # sites the live browser may open without asking
+CODE_TIMEOUT = 10                         # seconds a run_python script may take
+PLUGINS_ENABLED = True                    # load the plugins folder (each plugin still asks approval)
+UI_ENGINE = "html"                        # "html" (pywebview) or "classic" (Tkinter)
+USER_LABEL = "TOSH"                       # the name shown in the window header
+UI_THEME = "dark"                         # dark or light
+UI_ACCENT = "BLUE"                        # BLUE, GREEN, AMBER, PURPLE or RED
 THINK_HARDER_LEVEL = "high"               # the thinking level used when Think harder is on
 CONFIRM_ONLINE_AFTER_FILE_READS = True    # ask before web lookups once files outside agent_files were read
 SOUNDS = True
@@ -90,7 +108,8 @@ except ImportError:
 # ---------- SHARED STATE ----------
 STATE = {"gemini": "starting", "openrouter": "off", "local": "idle",
          "speech": "loading" if PRELOAD_WHISPER else "idle"}      # drives the status lights
-RUNTIME = {"speak": True, "local_only": False, "think": False}                    # the sidebar switches
+TIMING = {"gemini": None, "openrouter": None, "local": None}   # seconds the last answer of each brain took
+RUNTIME = {"speak": True, "local_only": False, "think": False, "wake": False}                    # the sidebar switches
 CLIENTS = {"types": None, "gemini": None, "gemini_slow": None, "vision": None, "openrouter": None, "stt": None}
 BRAINS_READY = threading.Event()
 SPEECH_READY = threading.Event()
@@ -292,9 +311,8 @@ class Speaker:
             if code != 0 or not out.exists():
                 return False
             if IS_WINDOWS:
-                safe = str(out).replace("'", "''")
-                self._run(["powershell", "-NoProfile", "-Command",
-                           f"(New-Object System.Media.SoundPlayer '{safe}').PlaySync()"])
+                import winsound
+                winsound.PlaySound(str(out), winsound.SND_FILENAME)
             else:
                 for player in (["aplay", "-q"], ["paplay"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
                     if shutil.which(player[0]):
@@ -535,8 +553,75 @@ def verify_with_search(claim: str):
     return f"Error: could not check ({last})"
 
 
+def list_plugins():
+    """List the plugins that are loaded and the tools each one added."""
+    rows = [f"{name}: {', '.join(tools) or 'no tools'}" for name, tools in plugins.LOADED.items()]
+    return "\n".join(rows) or "No plugins are loaded. Put a plugin file in the plugins folder next to jarvis.py."
+
+
+def register_tools(funcs):
+    """Add tools from plugins to the live tool list. Returns the names that were added."""
+    new = [f for f in funcs if f.__name__ not in TOOLS_BY_NAME]
+    TOOL_FUNCTIONS.extend(new)
+    TOOLS_BY_NAME.update({f.__name__: f for f in new})
+    TOOL_SCHEMAS[:] = make_tool_schemas()
+    return [f.__name__ for f in new]
+
+
+def tell_phone(text):
+    """Send a message to your phone over Telegram, if the Telegram bot is running."""
+    try:
+        import jarvis_telegram
+        if jarvis_telegram.BROADCAST:
+            jarvis_telegram.BROADCAST(text[:3500])
+    except Exception:
+        pass
+
+
+def announce(text, phone=False):
+    """Show a message in the window, say it if speech is on, and optionally send it to your phone."""
+    notify(text)
+    if phone:
+        tell_phone(text)
+
+
+def run_background(prompt):
+    """Run a scheduled task's prompt with the short remote tool list and no pop-ups. Returns the answer."""
+    remote_reset("background")
+    return remote_reply("background", prompt)
+
+
+def summarise_file(path):
+    """A two sentence summary of a file, for the folder watcher."""
+    text = extra.read_document(str(path))
+    if text.startswith("Error"):
+        return ""
+    return ask_plain("Summarise this file in two short sentences:\n\n" + text[:6000])
+
+
+def transcribe_audio(audio):
+    """Turn recorded speech into text with Whisper, for the wake word."""
+    if not SPEECH_READY.is_set():
+        return ""
+    try:
+        return CLIENTS["stt"].transcribe(audio, fp16=False)["text"]
+    except Exception:
+        return ""
+
+
+def load_plugins():
+    """Load the plugins folder in the background. New or changed plugins ask for your approval first."""
+    BRAINS_READY.wait(30)
+    time.sleep(2)                             # let the window finish loading before a pop-up appears
+    folder = Path(__file__).with_name("plugins")
+    ctx = {"approve": approve, "notify": notify, "access": access}
+    for line in plugins.load_all(folder, approve, register_tools, ctx, set(TOOLS_BY_NAME)):
+        if UI["app"]:
+            UI["app"].add_message("note", line)
+
+
 # The file tools come from jarvis_access.py. The older versions in jarvis_extra_pt2.py are left out.
-TOOL_FUNCTIONS = (access.TOOLS + [open_app, web_search, open_page, draft_whatsapp, search_past_chats, verify_with_search]
+TOOL_FUNCTIONS = (access.TOOLS + [open_app, web_search, open_page, draft_whatsapp, search_past_chats, verify_with_search, list_plugins] + phaseb.TOOLS + background.TOOLS + senses.TOOLS
                   + [f for f in extra.TOOLS if f.__name__ not in {t.__name__ for t in access.TOOLS}])
 TOOLS_BY_NAME = {f.__name__: f for f in TOOL_FUNCTIONS}
 
@@ -565,8 +650,8 @@ TOOL_SCHEMAS = make_tool_schemas()
 
 
 SENSITIVE_READ_TOOLS = {"read_file", "read_document", "search_in_files", "find_files", "list_files",
-                       "describe_image", "copy_file"}
-OUTBOUND_TOOLS = {"web_search", "get_weather", "get_news"}      # these send text to the internet
+                       "describe_image", "copy_file", "query_database", "database_info"}
+OUTBOUND_TOOLS = {"web_search", "get_weather", "get_news", "web_request", "browser_open"}      # these send text to the internet
 
 
 RETRY_TOOLS = {"get_weather", "get_news", "web_search"}
@@ -646,7 +731,7 @@ def system_text():
         "If the user corrects you or states a lasting preference, call remember.",
         ("Think carefully. For tasks with several steps, state a short plan first." if RUNTIME["think"] else ""),
         ("" if remote_active() else memory.recent_summaries(RECENT_CHATS_IN_PROMPT, exclude=CHAT["id"])),
-        ("You are replying over Telegram: use short plain text with no markdown. File tools are not available."
+        ("You are answering remotely or in the background (Telegram or a scheduled task): use short plain text with no markdown. File tools are not available."
          if remote_active() else access.summary()),
         extra.memory_prompt(),
     ]
@@ -759,7 +844,9 @@ def think(history, use_online):
         for name, key, ask, tries in brains:
             for attempt in range(tries):
                 try:
+                    started = time.time()
                     text, calls = ask(history)
+                    TIMING[key] = time.time() - started
                     STATE[key] = "ok"
                     return text, calls, name, failures
                 except Exception as error:
@@ -771,7 +858,9 @@ def think(history, use_online):
                         break
     STATE["local"] = "busy"
     try:
+        started = time.time()
         text, calls = ask_local(history)
+        TIMING["local"] = time.time() - started
         STATE["local"] = "ok"
         return text, calls, "local", failures
     except Exception as error:
@@ -1147,11 +1236,30 @@ def remote_reset(sender):
 
 
 def main():
-    app = App(AGENT_NAME, STATE, RUNTIME, access, sounds=SOUNDS)
+    if UI_ENGINE == "html":
+        try:
+            from jarvis_web import App
+        except ImportError:                   # pywebview is not installed: use the Tkinter window
+            from jarvis_ui import App
+    else:
+        from jarvis_ui import App
+    RUNTIME["wake"] = bool(WAKE_WORD)
+    import jarvis_monitor
+    labels = {"gemini": GEMINI_MODELS[0], "openrouter": OPENROUTER_MODEL, "local": LOCAL_MODEL, "speech": "whisper tiny"}
+    app = App(AGENT_NAME, STATE, RUNTIME, access, sounds=SOUNDS, timing=TIMING, labels=labels,
+              user_label=USER_LABEL, monitor=jarvis_monitor.Monitor(), theme=UI_THEME, accent=UI_ACCENT)
     UI["app"] = app
     access.init(approve=approve)
     extra.init(approve=approve, safe_path=access.resolve, allowed_dir=access.AGENT_DIR,
                notify=notify, vision=vision, home_place=HOME_PLACE)
+    phaseb.init(approve=approve, access=access, web_allow=WEB_REQUEST_ALLOW, browser_allow=BROWSER_ALLOW,
+                code_timeout=CODE_TIMEOUT, agent_dir=access.AGENT_DIR)
+    background.init(approve=approve, access=access, notify=announce, run_prompt=run_background,
+                    summarise=summarise_file, online=online, state=STATE,
+                    snapshot=lambda: app.monitor.snapshot() if app.monitor else {},
+                    settings={"alerts": ALERTS_ENABLED, "alerts_phone": ALERTS_TO_PHONE, "tasks": TASKS_ENABLED,
+                              "tasks_phone": TASKS_TO_PHONE, "max_runs": MAX_TASK_RUNS_PER_DAY})
+    senses.init(approve=approve, vision=vision, agent_dir=access.AGENT_DIR)
     engine = Engine(app)
     app.on_send = engine.submit
     app.on_stop = engine.stop
@@ -1163,6 +1271,27 @@ def main():
     app.on_delete_chat = memory.delete
     app.chat_list = memory.list_chats
     threading.Thread(target=catch_up_summaries, daemon=True).start()
+    if PLUGINS_ENABLED:
+        threading.Thread(target=load_plugins, daemon=True).start()
+    background.start()
+
+    def on_wake(rest):
+        if len(rest.split()) >= 2:
+            engine.submit(rest)               # Jarvis, what time is it: the command came with the name
+            return
+        engine.submit(AGENT_NAME)             # just the name: it answers Yes sir. and then listens
+        time.sleep(0.5)
+        for _ in range(60):
+            if not app.flags.get("speaking"):
+                break
+            time.sleep(0.1)
+        engine.talk()
+
+    senses.WakeListener(
+        names=[n.lower() for n in (CALL_NAMES or [AGENT_NAME])],
+        enabled=lambda: RUNTIME.get("wake", False),
+        busy=lambda: engine.listening or app.flags.get("speaking") or app.flags.get("thinking"),
+        transcribe=transcribe_audio, trigger=on_wake).start()
     if TELEGRAM_ENABLED:
         import jarvis_telegram
         jarvis_telegram.start(TELEGRAM_ALLOWED, TELEGRAM_MAX_PER_HOUR, TELEGRAM_TYPING,

@@ -10,8 +10,12 @@ import urllib.error
 import urllib.request
 
 
+BROADCAST = None                          # set while the bot runs: sends a message to the allowed users
+
+
 def start(allowed, per_hour, typing, note_unknown, poll_seconds, answer, status, reset, note):
     """Start listening for Telegram messages. Returns True if it started."""
+    global BROADCAST
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
         note("Telegram bot is off: TELEGRAM_BOT_TOKEN is not set.")
@@ -120,6 +124,14 @@ def start(allowed, per_hour, typing, note_unknown, poll_seconds, answer, status,
                     continue                      # strangers get no answer
                 threading.Thread(target=handle, args=(chat["id"], user_id, text), daemon=True).start()
 
+    def broadcast(text):
+        for uid in allowed_ids:
+            try:
+                send(uid, text)
+            except Exception:
+                pass
+
+    BROADCAST = broadcast
     threading.Thread(target=listen, daemon=True).start()
     note(f"Telegram bot @{me.get('username', '')} is listening. Open it in Telegram and send a message.")
     return True

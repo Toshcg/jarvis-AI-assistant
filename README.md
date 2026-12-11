@@ -1,116 +1,194 @@
-# Jarvis — Personal AI Desktop & Telegram Assistant
+# Jarvis: Personal AI Desktop and Telegram Assistant
 
-> **Status:** Active Development | **Version:** v3.0 | **Platform:** Windows & Linux
+> **Status:** Active development | **Version:** v3 (feature phases A to C built, testing in progress) | **Platform:** Windows and Linux
 
+Jarvis is a personal AI assistant for Windows and Linux, written in Python. Talk to it or type to it in a glowing sci-fi HUD window, or message it from your phone over Telegram. It answers on screen and out loud, and it acts on your computer through **59 built-in tools**, with a manual **Allow** click required for anything risky.
 
-
-Jarvis is a personal AI assistant for Windows and Linux built in Python. You can interact with it by voice or text through a desktop interface—or message it remotely via Telegram. It answers both on screen and out loud, and can safely act on your computer using 34 built-in tools.
+<!-- Add a screenshot of the HUD here, for example: ![Jarvis HUD](docs/hud.png) -->
 
 ---
 
 ## Key Features
 
-### Multi-Brain AI Fallback Architecture
-Jarvis routes requests through three AI backends in order of capability, ensuring reliability and offline support:
-1. **Google Gemini (Primary, Online):** Fast reasoning and full tool-calling support.
-2. **OpenRouter Free Router (Backup, Online):** Automatic fallback when primary quota limits are reached.
-3. **Ollama (`llama3.2:1b`, Local/Offline):** Runs completely offline for private tasks or when disconnected.
+### Multi-brain AI with automatic fallback
+Jarvis tries three AI backends in order, so it keeps working when one is unavailable or out of free quota:
+1. **Google Gemini (primary, online):** fast reasoning and full tool calling. Several models can be listed and are tried in order.
+2. **OpenRouter free router (backup, online):** takes over when Gemini fails or reaches its limit.
+3. **Ollama (`llama3.2:1b`, local and offline):** runs on your machine for private work or when you have no internet.
 
-### 34 Built-In Tools
-* **File & Document Management (12 tools):** List, search, read, write, organize, copy, move, and delete files; extract text from PDF, Word (`.docx`), Excel (`.xlsx`), CSV, and plain text documents.
-* **Web, Weather & News (6 tools):** Search the web (Yahoo/Google), open web pages via Playwright, check 3-day weather forecasts (Open-Meteo), and fetch top news.
-* **Productivity & Drafts (7 tools):** Set spoken reminders, manage long-term memory, read/write the clipboard, draft emails, generate `.ics` calendar events, and prepare WhatsApp Web message drafts.
-* **Screen, System & Diagnostics (9 tools):** Take and analyze screenshots, inspect system hardware stats, launch approved apps, run allowlisted network commands (`ping`, `nslookup`, `tracert`), and view tool activity logs.
+If every brain fails for a reason that is *not* a usage limit, Jarvis restarts its connections and retries once. A **Local only** switch keeps everything on your computer.
 
-### Voice & Interactive Desktop UI
-* **Speech-to-Text & Text-to-Speech:** Uses OpenAI Whisper for offline voice input and Piper (or native Windows/Linux speech engines) for spoken replies.
-* **Live Visual Status:** Built with `customtkinter`, featuring an animated status orb (idle, listening, thinking, speaking), brain health indicators, quick-action buttons, and live input interruption.
-* **Telegram Remote Control:** Optional polling bot integration allowing authorized user IDs to run safe remote queries (`/help`, `/status`, `/reset`, web search, weather, news, system info) from a phone.
+### HUD interface (HTML and CSS)
+* **Live HUD window** built with HTML and CSS and run through [pywebview](https://pywebview.flowrl.com/). The page calls Python directly, so no web server is needed.
+* **Real-time panels:** CPU performance, memory, storage, Wi-Fi and Ethernet, plus live status and response time for each AI engine.
+* **Animated radar core** that reacts to listening, thinking and speaking, and a command bar with a live voice waveform.
+* Dark and light themes, five accent colours, and a compact layout for small screens.
+* A classic `customtkinter` window is kept as an automatic fallback (`UI_ENGINE = "classic"`).
+
+### Voice
+* Speech to text with OpenAI Whisper, run locally.
+* Text to speech with Piper, or the native Windows and Linux voices.
+* Optional hands-free **wake word** (say "Jarvis"), off by default. Audio is processed only on your computer.
+
+### 59 built-in tools
+| Group | Tools |
+|---|---|
+| **Files and disks (13)** | list, find, search inside files, read, write, make folders, move, copy, delete to a recoverable trash, list and restore earlier versions, show changes |
+| **Documents, memory and chats (6)** | read PDF, Word, Excel, CSV and text; search your notes; remember and forget facts; search past chats |
+| **Web (6)** | web search, open and read pages, weather, news, fact checks with Google Search sources, controlled HTTP and API requests |
+| **Live browser (5)** | a visible browser that keeps your logins; read pages, click and type, each with approval |
+| **Productivity and drafts (8)** | spoken reminders, clipboard, email drafts, calendar (.ics) files, WhatsApp Web drafts |
+| **Screen, camera and images (4)** | screenshots, screen and image analysis, webcam photos |
+| **System and apps (4)** | system info, approved apps, allowlisted network commands, activity log |
+| **Code, data and devices (6)** | approval-gated Python scripts, SQLite databases, serial devices such as Arduino |
+| **Automation (7)** | scheduled tasks, folder watching, plugin list |
+
+### Memory and learning
+* **Saved chats** with automatic summaries, a Past chats window, and search across old conversations.
+* **Learn from this chat:** Jarvis proposes lasting facts and you tick the ones to keep.
+* **Think harder** switch for deeper reasoning, and **fact checking** with sources.
+* **File version history:** every overwrite keeps the earlier copy, with tools to compare and restore.
+
+### Autonomy and automation
+* **Scheduled tasks** in plain English ("every day at 8:00, give me a briefing"), delivered to the window and to your phone.
+* **Alerts** for low battery, a busy CPU, a full disk or memory, internet lost or back, and AI usage limits.
+* **Folder watching** with optional summaries of new files.
+* **Plugins:** drop a Python file into the `plugins` folder to add tools. Each new or changed plugin needs your approval first.
+
+### Telegram remote control
+An optional polling bot lets approved user IDs message Jarvis from a phone. Remote requests are limited to a short safe tool list (web search, weather, news, system info) and never show pop-ups. Commands: `/help`, `/status`, `/reset`.
 
 ---
 
-## Security & Privacy Design
+## Security and Privacy Design
 
-Jarvis is built with strict guardrails to prevent unintended actions or data leaks:
-* **Explicit Approval Pop-Ups:** Risky actions—including writing, moving, copying, or deleting files, running commands, reading the clipboard, or uploading screenshots—require a manual **Allow** click before execution.
-* **Granular Access Control:** File tools can only access drives and folders explicitly granted in the access list (defaulting to read-only). Deleted files are moved to a recoverable `_jarvis_trash` folder rather than permanently erased.
-* **Hardcoded Blocklist:** System directories (`Windows`, `Program Files`, `/etc`, `/root`), credential folders (`.ssh`, `.aws`, `.gnupg`), `.env` files, and Jarvis's own source/config files are permanently blocked.
-* **Local-Only Privacy Mode:** A one-click toggle forces all processing onto the local Ollama model so no file contents or prompts leave your machine.
+* **Approval pop-ups:** writing, moving, copying or deleting files, running scripts or commands, clipboard access, uploads, web requests, browser clicks and typing, and loading plugins all need a manual **Allow**.
+* **Access list:** file tools only reach the drives, folders and files you grant (read-only by default). Deleted files go to a recoverable `_jarvis_trash` folder.
+* **Blocklist:** system folders, credential folders (`.ssh`, `.aws`, `.gnupg`), `.env` files, key files and Jarvis's own source and config files are always blocked.
+* **Local only mode:** keeps prompts and file contents on your machine.
+* **Online guard:** after Jarvis reads files outside its own folder, web lookups ask for approval and show exactly what would be sent.
+* **Web requests** block addresses on your own network, never follow redirects automatically, and keep secrets out of the AI (keys come from `JARVIS_API_*` environment variables).
+* **Live browser:** asks once per website, then before every click and typed text, and never types into password fields.
+* **Telegram and scheduled tasks** use only the short remote tool list. Only the user IDs you list are answered.
+* **Honest limits:** `run_python` is not sandboxed (your approval after reading the code is the safety), and online brains see whatever you send them unless Local only is on.
 
 ---
 
 ## Project Structure
 
-* `jarvis.py` — Core engine, multi-brain routing, voice pipeline, and request queue.
-* `jarvis_ui.py` — Desktop GUI built with `customtkinter`.
-* `jarvis_access.py` — Access list enforcement, blocklist rules, and file-system tools.
-* `jarvis_extra_pt2.py` — Extended suite of 20 productivity, web, document, and system tools.
-* `jarvis_telegram.py` — Remote Telegram bot interface.
-* `jarvis_config.example.py` — Local user preferences and overrides(Rename it to `jarvis_config.py`).
+* `jarvis.py`: core engine, multi-brain routing, voice pipeline and request queue.
+* `jarvis_web.py` and `jarvis_hud.html`: the HTML HUD window.
+* `jarvis_ui.py` and `jarvis_dialogs.py`: the classic Tkinter window (fallback).
+* `jarvis_monitor.py`: live CPU, memory, storage and network numbers.
+* `jarvis_access.py`: access list, blocklist, file tools and version history.
+* `jarvis_extra_pt2.py`: 20 productivity, document, web and system tools.
+* `jarvis_memory.py`: saved chats, summaries, search and learning prompts.
+* `jarvis_tools_b.py`: web requests, databases, serial devices, Python scripts and the live browser.
+* `jarvis_plugins.py` and `plugins/`: the plugin loader and your plugins.
+* `jarvis_background.py`: scheduled tasks, alerts and folder watching.
+* `jarvis_senses.py`: webcam and wake word.
+* `jarvis_telegram.py`: the Telegram bot.
+* `jarvis_config.example.py`: your local preferences (copy it to `jarvis_config.py`).
+* `jarvis_check.py` and other small helper scripts for testing keys, models and search.
+
+> **Never commit** `jarvis_config.py`, `agent_files/`, or the folders `agent_browser_profile/` and `agent_whatsapp_profile/`. Jarvis also keeps private data in `~/.jarvis/`, outside the project.
 
 ---
 
 ## Quick Start (Windows)
 
-### 1. Install Dependencies
+### 1. Install dependencies
 ```bash
-python -m pip install google-genai openai ollama playwright ddgs openai-whisper sounddevice numpy customtkinter psutil pypdf python-docx openpyxl pyperclip mss
+python -m pip install google-genai openai ollama playwright ddgs openai-whisper sounddevice numpy psutil pypdf python-docx openpyxl pyperclip mss pywebview customtkinter
 python -m playwright install chromium
 ```
-*(Optional for offline AI)* Install [Ollama](https://ollama.com) and pull a lightweight local model:
+Optional extras:
+```bash
+python -m pip install pyserial opencv-python
+```
+`pyserial` is for serial devices and `opencv-python` is for the webcam. `customtkinter` is only needed for the classic window.
+
+*(Optional, for offline AI)* Install [Ollama](https://ollama.com) and pull a small model:
 ```bash
 ollama pull llama3.2:1b
 ```
 
-### 2. Set Environment Variables (never paste them directly into the code):
-* **Google Gemini API Key (Required):** Create a free key at [Google AI Studio API Keys](https://aistudio.google.com/apikey) (sign in with your Google account and click **Create API key**).
-* **OpenRouter API Key (Optional Backup):** Create a free key at [OpenRouter API Keys](https://openrouter.ai) (sign in and click **Create Key** to use free router models).
-Store your API keys as system environment variables rather than hardcoding them:
-for windows;
+### 2. Set environment variables (never paste keys into code)
+* **Google Gemini API key (required):** create a free key at [Google AI Studio](https://aistudio.google.com/apikey).
+* **OpenRouter API key (optional backup):** create a free key at [OpenRouter](https://openrouter.ai).
+* **Telegram bot token (optional):** create a bot with BotFather in Telegram.
+
+Windows:
 ```cmd
 setx GEMINI_API_KEY "your-gemini-key"
 setx OPENROUTER_API_KEY "your-openrouter-key"
+setx TELEGRAM_BOT_TOKEN "your-bot-token"
 ```
-for macOS/Linux;
+macOS and Linux:
 ```bash
 export GEMINI_API_KEY="your-gemini-key"
 export OPENROUTER_API_KEY="your-openrouter-key"
+export TELEGRAM_BOT_TOKEN="your-bot-token"
 ```
+Open a new terminal after setting variables.
 
 ### 3. Run Jarvis
-Open a new Command Prompt in the project folder and launch the app:
+Keep every project file in the same folder, then open a new Command Prompt there:
 ```cmd
-python "PathTo/jarvis.py"
+python jarvis.py
 ```
-Make sure all the files in project structure are saved in the same folder.
+If something goes wrong, run `python jarvis_check.py` first. It tests your internet, keys, local model and free memory.
+
+On Linux, pywebview needs a GTK or Qt web engine (see its installation guide), or set `UI_ENGINE = "classic"`.
 
 ---
 
-## Roadmap & Upcoming Updates
+## Configuration
 
-Jarvis is under active development. Planned upgrades focus on UI polish, faster execution, and expanded autonomous capabilities:
+Copy `jarvis_config.example.py` to `jarvis_config.py`. Anything you set there replaces the default. Some useful settings:
 
-### UI & User Experience
-* **Next-Gen Desktop Interface:** Modernized layout, smoother animations, and richer visual feedback for active tools and tasks.
-* **Hands-Free Wake Word:** Always-on local wake-word detection so you can trigger Jarvis without clicking a button.
-* **Guest Mode:** Safe, restricted profile mode allowing another person to interact with Jarvis without accessing private files.
+```python
+ADDRESS = "sir"                  # how Jarvis greets you
+USER_LABEL = "YOURNAME"          # the name shown in the HUD header
+UI_ENGINE = "html"               # "html" (HUD) or "classic" (Tkinter)
+GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.7-flash"]
+LOCAL_MODEL = "llama3.2:1b"
+WAKE_WORD = False                # True turns the wake word on at start
+WEB_REQUEST_ALLOW = []           # sites where GET requests need no approval
+TELEGRAM_ENABLED = False
+TELEGRAM_ALLOWED = []            # your Telegram user ID
+```
 
-### Overall Performance & Reliability
-* **Faster Startup & Response Times:** Optimized background loading, lower memory footprint on 8 GB systems, and reduced latency across voice and text pipelines.
-* **Persistent Conversations:** Saved chat history across sessions with automatic conversation summaries.
-* **File Edit Version History:** Automatic snapshots before file modifications so changes can be reviewed or rolled back easily.
+## Telegram Setup
 
-### High-Capability AI & Automation
-* **Stronger Reasoning & Fact-Checking:** Multi-step planning and verification checks to reduce hallucinations.
-* **Modular Plugin Architecture:** Dedicated plugin folder so custom tools can be dropped in without editing core files.
-* **Expanded Toolset:** Database querying, controlled HTTP/API requests, folder watching, scheduled background tasks, webcam snapshots, and approval-gated code execution.
-* **Standalone Packaging:** One-click installable desktop package for Windows and Linux.
+1. In Telegram, open **BotFather**, send `/newbot` and copy the token.
+2. Save it as `TELEGRAM_BOT_TOKEN`, then set `TELEGRAM_ENABLED = True` in `jarvis_config.py`.
+3. Start Jarvis and message your bot once. A note in the Jarvis window shows your user ID.
+4. Put that ID in `TELEGRAM_ALLOWED` and restart. Strangers get no reply.
+
+Bot chats are not end-to-end encrypted, so never send secrets.
 
 ---
 
-## Support & Feedback
+## Testing Status
 
-Encountered a bug, setup issue, or have a suggestion for future updates?
+The core assistant, the HUD window and the Phase B tools are in regular use on Windows 11. The Telegram bot, the memory features (saved chats, learning, version history), the Phase C automation (scheduled tasks, alerts, folder watching, webcam, wake word) and the Linux build are newer and less tested. Please report problems in the Issues tab.
 
-* **Report an Issue:** Open a ticket directly in the [Issues](../../issues) tab of this repository.
-* **GitHub Profile:** Connect or view more projects via my [GitHub Profile](https://github.com).
+---
+
+## Roadmap
+
+* **Standalone packaging:** a one-click installer for Windows and Linux.
+* **Guest mode:** a restricted profile so another person can use Jarvis without reaching private files.
+* **Fine-tuned small local model** trained on your own examples.
+* **Sandboxed code execution** to go beyond approval-only scripts.
+* **A more reliable wake word** and Linux polish.
+
+---
+
+## Support and Feedback
+
+Found a bug, hit a setup issue, or have a suggestion?
+
+* **Report an issue:** open a ticket in the [Issues](../../issues) tab of this repository.
+* **GitHub profile:** see more projects on my [GitHub profile](https://github.com).
