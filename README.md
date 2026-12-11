@@ -1,11 +1,29 @@
 # Jarvis: Personal AI Desktop and Telegram Assistant
 
-> **Status:** Active development | **Version:** v3 (feature phases A to C built, testing in progress) | **Platform:** Windows and Linux
+> **Status:** Active development | **Version:** v4 | **Platform:** Windows and Linux
 
 Jarvis is a personal AI assistant for Windows and Linux, written in Python. Talk to it or type to it in a glowing sci-fi HUD window, or message it from your phone over Telegram. It answers on screen and out loud, and it acts on your computer through **59 built-in tools**, with a manual **Allow** click required for anything risky.
 
-<!-- Add a screenshot of the HUD here, for example: ![Jarvis HUD](docs/hud.png) -->
+<img width="1313" height="736" alt="hud" src="https://github.com/user-attachments/assets/9094eb98-add4-4e15-bd1b-f9e9521cc850" />
 
+## Table of Contents
+* [Key Features](#key-features)
+  * [Multi-brain AI with automatic fallback](#multi-brain-ai-with-automatic-fallback)
+  * [HUD interface (HTML and CSS)](#hud-interface-html-and-css)
+  * [Voice](#voice)
+  * [59 built-in tools](#59-built-in-tools)
+  * [Memory and learning](#memory-and-learning)
+  * [Autonomy and automation](#autonomy-and-automation)
+  * [Telegram remote control](#telegram-remote-control)
+* [Security and Privacy Design](#security-and-privacy-design)
+* [Project Structure](#project-structure)
+* [Quick Start (Windows)](#quick-start-windows)
+* [Configuration](#configuration)
+* [Telegram Setup](#telegram-setup)
+* [Testing Status](#testing-status)
+* [Roadmap](#roadmap)
+* [Support and Feedback](#support-and-feedback)
+  
 ---
 
 ## Key Features
