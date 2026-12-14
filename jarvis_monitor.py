@@ -50,7 +50,7 @@ class Monitor:
 
     def __init__(self):
         self.data = {
-            "cpu_name": short_cpu(cpu_name()), "cpu": 0.0, "history": deque([0.0] * 48, maxlen=48), "temp": None,
+            "cpu_name": short_cpu(cpu_name()), "cpu": 0.0, "history": deque([0.0] * 48, maxlen=48), "temp": None, "mhz": None,
             "uptime": 0, "mem_used": 0.0, "mem_total": 0.0, "mem_percent": 0.0,
             "disk_used": 0.0, "disk_total": 0.0, "disk_percent": 0.0, "disk_label": "",
             "wifi": {"up": False, "ssid": "", "signal": None},
@@ -91,6 +91,8 @@ class Monitor:
                     self._wifi()
                 if tick % 30 == 0:                   # every 15 seconds
                     self._temp()
+                if tick % 6 == 0:                    # every 3 seconds
+                    self._speed()
             except Exception:
                 pass
             tick += 1
@@ -150,6 +152,24 @@ class Monitor:
             pass
         self.data["wifi"] = info
 
+    def _speed(self):
+        """The CPU's current speed in MHz. On Windows this reads the performance counter, because psutil only
+        shows a fixed number there. On other systems psutil is used."""
+        mhz = None
+        try:
+            freq = self.psutil.cpu_freq()
+            if freq:
+                mhz = freq.current
+                if IS_WINDOWS and freq.max:
+                    out = subprocess.run(["typeperf", r"\Processor Information(_Total)\% Processor Performance", "-sc", "1"],
+                                         capture_output=True, text=True, timeout=6, creationflags=FLAGS).stdout
+                    rows = [line for line in out.splitlines() if line.startswith('"') and "PDH" not in line]
+                    if rows:
+                        mhz = freq.max * float(rows[-1].split(",")[-1].strip('"')) / 100
+        except Exception:
+            pass
+        self.data["mhz"] = mhz
+
     def _temp(self):
         value = None
         try:
@@ -168,3 +188,4 @@ class Monitor:
         except Exception:
             value = None
         self.data["temp"] = value if (value is not None and 0 < value < 120) else None
+        

@@ -120,6 +120,9 @@ class App:
         self._queue = []                        # page calls made before the page finished loading
         self._pending = {}
         self._next = 1
+        self.usage = lambda: {}                   # jarvis.py plugs in the brain usage counter
+        self._log, self._log_lock = [], threading.Lock()
+        self.install_log_tap()
         # jarvis.py plugs its functions into these:
         self.on_send = self.on_stop = self.on_talk = self.on_restart = self.on_new_chat = lambda *args: None
         self.on_learn = self.on_open_chat = self.on_delete_chat = lambda *args: None
@@ -173,6 +176,52 @@ class App:
 
     def clear_chat(self):
         self._js("hud.clear()")
+
+    def install_log_tap(self):
+        """Copy everything the program prints, and every error, into the HUD. It shows behind the sphere."""
+        app = self
+
+        class Tap:
+            def __init__(self, stream):
+                self.stream, self.partial = stream, ""
+
+            def write(self, text):
+                try:
+                    self.stream.write(text)
+                except Exception:
+                    pass
+                *lines, self.partial = (self.partial + text).split("\n")
+                for line in lines:
+                    app._add_log(line)
+                return len(text)
+
+            def flush(self):
+                try:
+                    self.stream.flush()
+                except Exception:
+                    pass
+
+            def __getattr__(self, name):
+                return getattr(self.stream, name)
+
+        sys.stdout, sys.stderr = Tap(sys.stdout), Tap(sys.stderr)
+
+    def _add_log(self, line):
+        line = line.rstrip()
+        if not line:
+            return
+        low = line.lower()
+        level = ("e" if any(w in low for w in ("error", "traceback", "exception", "failed"))
+                 else "w" if ("warning" in low or "limit" in low) else "i")
+        with self._log_lock:
+            self._log.append([level, line[:220]])
+            del self._log[:-200]
+
+    def _take_log(self):
+        """The lines printed since the last update, for the page."""
+        with self._log_lock:
+            lines, self._log = self._log[-30:], []
+        return lines
 
     def _ask(self, call, default):
         """Show a pop-up in the page and wait for the answer."""
@@ -234,7 +283,8 @@ class App:
                 payload = {"stats": self.monitor.snapshot() if self.monitor else {},
                            "engines": dict(self.brain_state),
                            "timing": {k: v for k, v in self.timing.items() if v},
-                           "flags": {**self.flags, "wake": bool(self.runtime.get("wake"))}, "level": round(self.level, 3)}
+                           "flags": {**self.flags, "wake": bool(self.runtime.get("wake"))}, "level": round(self.level, 3),
+                           "usage": self.usage(), "log": self._take_log()}
                 self.level *= 0.7
                 self._eval("hud.update(" + json.dumps(payload) + ")")
             except Exception:

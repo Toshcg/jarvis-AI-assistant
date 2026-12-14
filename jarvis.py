@@ -27,6 +27,8 @@ import jarvis_plugins as plugins
 import jarvis_tools_b as phaseb
 import jarvis_background as background
 import jarvis_senses as senses
+import jarvis_speech as speech
+import jarvis_usage as usage
 # the window (jarvis_web or jarvis_ui) is chosen inside main()
 
 IS_WINDOWS = sys.platform == "win32"
@@ -83,6 +85,10 @@ WINDOWS_RATE = 0
 WINDOWS_VOLUME = 100
 PIPER_EXE = ""
 PIPER_VOICE = ""
+GEMINI_DAILY_LIMIT = 20                   # free requests per Gemini model per day (learned from quota errors too)
+PIPER_SPEED = 1.0                         # below 1 makes Piper talk faster, for example 0.85
+SPEAK_MAX_CHARS = 600                     # a longer reply is read in part, and the rest stays on screen
+STREAM_REPLIES = True                     # start speaking while Gemini is still writing the answer
 WA_PROFILE = Path.home() / "agent_whatsapp_profile"
 BROWSER_ARGS = ["--no-sandbox"] if (not IS_WINDOWS and os.geteuid() == 0) else []
 
@@ -229,6 +235,7 @@ def warmup():
     threading.Thread(target=brains, daemon=True).start()
     if PRELOAD_WHISPER:
         threading.Thread(target=load_speech, daemon=True).start()
+    threading.Thread(target=speech.warm_voice, daemon=True).start()
     if PRELOAD_LOCAL:
         threading.Thread(target=preload_local, daemon=True).start()
 
@@ -240,107 +247,26 @@ def online():
     except OSError:
         return False
 
-# ---------- VOICE ----------
-class Speaker:
-    """Speaks in the background so Jarvis stays responsive. stop() cuts it off at once."""
-
-    def __init__(self):
-        self.q = queue.Queue()
-        self.proc = None
-        self.stop_flag = threading.Event()
-        threading.Thread(target=self._loop, daemon=True).start()
-
-    def say(self, text):
-        self.stop_flag.clear()
-        self.q.put(text)
-
-    def stop(self):
-        self.stop_flag.set()
-        try:
-            while True:
-                self.q.get_nowait()
-        except queue.Empty:
-            pass
-        proc = self.proc
-        if proc is not None and proc.poll() is None:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-        if UI["app"]:
-            UI["app"].set_flag("speaking", False)
-
-    def _loop(self):
-        while True:
-            text = self.q.get()
-            if self.stop_flag.is_set():
-                continue
-            app = UI["app"]
-            if app:
-                app.set_flag("speaking", True)
-            try:
-                self._speak(text)
-            except Exception as error:
-                print("Speech failed:", error)
-            if app and self.q.empty():
-                app.set_flag("speaking", False)
-
-    def _run(self, command, data=None, cwd=None):
-        flags = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
-        proc = subprocess.Popen(command, stdin=subprocess.PIPE if data is not None else None,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=cwd, creationflags=flags)
-        self.proc = proc
-        try:
-            proc.communicate(data, timeout=120)
-        except Exception:
-            proc.kill()
-        finally:
-            self.proc = None
-        return proc.returncode
-
-    def _piper(self, text):
-        exe, voice = Path(PIPER_EXE), Path(PIPER_VOICE)
-        if not (PIPER_EXE and PIPER_VOICE and exe.is_file() and voice.is_file()):
-            return False
-        out = Path(tempfile.gettempdir()) / f"jarvis_voice_{os.getpid()}.wav"
-        try:
-            code = self._run([str(exe), "--model", str(voice), "--output_file", str(out)],
-                             text.encode("utf-8"), cwd=str(exe.parent))
-            if self.stop_flag.is_set():
-                return True
-            if code != 0 or not out.exists():
-                return False
-            if IS_WINDOWS:
-                import winsound
-                winsound.PlaySound(str(out), winsound.SND_FILENAME)
-            else:
-                for player in (["aplay", "-q"], ["paplay"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
-                    if shutil.which(player[0]):
-                        self._run(player + [str(out)])
-                        break
-            return True
-        finally:
-            out.unlink(missing_ok=True)
-
-    def _speak(self, text):
-        text = " ".join(text.split())
-        if not text or self._piper(text):
-            return
-        if IS_WINDOWS:
-            script = ("[Console]::InputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; "
-                      "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                      + (f"$s.SelectVoice('{WINDOWS_VOICE}'); " if WINDOWS_VOICE else "")
-                      + f"$s.Rate = {WINDOWS_RATE}; $s.Volume = {WINDOWS_VOLUME}; $s.Speak([Console]::In.ReadToEnd())")
-            self._run(["powershell", "-NoProfile", "-Command", script], text.encode("utf-8"))
-        else:
-            engine = shutil.which("espeak-ng") or shutil.which("espeak")
-            if engine is None:
-                print("(No voice installed. Run: sudo apt install espeak-ng)")
-                return
-            self._run([engine, "-v", VOICE, "-s", str(SPEECH_SPEED), "--stdin"], text.encode("utf-8"))
+# ---------- VOICE (the speaking code is in jarvis_speech.py) ----------
+speech.init(lambda name, default=None: globals().get(name, default), UI)
+SPEAKER = speech.Speaker()
+STREAM = speech.STREAM
+SentenceStreamer = speech.SentenceStreamer
 
 
-SPEAKER = Speaker()
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 def listen(max_seconds=15, silence_seconds=1.0, threshold=0.01):
@@ -491,6 +417,7 @@ def vision(image_bytes, mime, question):
         return "Error: image tools need a Gemini key and internet."
     types = CLIENTS["types"]
     try:
+        usage.count("gemini:" + GEMINI_MODELS[0])
         response = CLIENTS["vision"].models.generate_content(
             model=GEMINI_MODELS[0],
             contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime), question or "Describe this image."])
@@ -532,6 +459,7 @@ def verify_with_search(claim: str):
         if _exhausted.get(model, 0) > time.time():
             continue
         try:
+            usage.count("gemini:" + model)
             config = types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())])
             response = CLIENTS["gemini"].models.generate_content(
                 model=model, config=config,
@@ -746,6 +674,7 @@ def _thinking(types):
 
 
 def _gemini_call(history, model):
+    usage.count("gemini:" + model)
     types = CLIENTS["types"]
     contents = []
     for m in history:
@@ -758,6 +687,19 @@ def _gemini_call(history, model):
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
     client = CLIENTS["gemini_slow"] if (RUNTIME["think"] and CLIENTS["gemini_slow"]) else CLIENTS["gemini"]
+    sink = None if remote_active() else getattr(_ctx, "sink", None)
+    if sink is not None:                      # speak while the answer is still being written
+        text, calls = "", []
+        for chunk in client.models.generate_content_stream(model=model, contents=contents, config=config):
+            content = chunk.candidates[0].content if chunk.candidates else None
+            for part in (content.parts if content and content.parts else []):
+                if getattr(part, "function_call", None):
+                    calls.append((part.function_call.name, dict(part.function_call.args or {})))
+                elif getattr(part, "text", None) and not getattr(part, "thought", False):
+                    text += part.text
+                    if not calls:
+                        sink(part.text)
+        return text, calls
     response = client.models.generate_content(model=model, contents=contents, config=config)
     text = response.text or ""
     calls = [(fc.name, dict(fc.args)) for fc in (response.function_calls or [])]
@@ -788,6 +730,7 @@ def ask_gemini(history):
             text = str(error)
             if "RESOURCE_EXHAUSTED" in text or "429" in text:
                 if "PerDay" in text:
+                    usage.learn_limit("gemini:" + model, text)
                     _exhausted[model] = time.time() + _retry_seconds(error)
                     last_error = error
                     continue
@@ -800,6 +743,7 @@ def ask_gemini(history):
 
 
 def ask_openrouter(history):
+    usage.count("openrouter")
     response = CLIENTS["openrouter"].chat.completions.create(
         model=OPENROUTER_MODEL,
         messages=[{"role": "system", "content": system_text()}] + history,
@@ -812,6 +756,7 @@ def ask_openrouter(history):
 
 
 def ask_local(history):
+    usage.count("local")
     response = ollama.chat(model=LOCAL_MODEL, keep_alive=LOCAL_KEEP_ALIVE, tools=[f for f in LOCAL_TOOLS if f.__name__ in active_names()],
                            messages=[{"role": "system", "content": system_text()}] + history)
     message = response["message"]
@@ -852,6 +797,7 @@ def think(history, use_online):
                 except Exception as error:
                     kind = classify(error)
                     failures.append((name, kind, str(error)[:200]))
+                    usage.note_error(key, str(error)[:300])
                     STATE[key] = "limit" if kind == "limit" else "error"
                     print(f"{name} failed (try {attempt + 1} of {tries}): {error}")
                     if kind == "limit" or not is_temporary(error):
@@ -866,6 +812,7 @@ def think(history, use_online):
     except Exception as error:
         STATE["local"] = "error"
         failures.append(("local", classify(error), str(error)[:200]))
+        usage.note_error("local", str(error)[:300])
         print("Local model failed:", error)
         return "Sorry, none of my brains are available right now.", [], "none", failures
 
@@ -892,6 +839,7 @@ def ask_plain(prompt):
             if _exhausted.get(model, 0) > time.time():
                 continue
             try:
+                usage.count("gemini:" + model)
                 response = CLIENTS["gemini"].models.generate_content(model=model, contents=prompt, config=config)
                 return (response.text or "").strip()
             except Exception as error:
@@ -1114,6 +1062,9 @@ class Engine:
             try:
                 BRAINS_READY.wait(30)
                 use_online = online() and not RUNTIME["local_only"]
+                streamer = SentenceStreamer() if (RUNTIME["speak"] and STREAM_REPLIES) else None
+                STREAM["streamer"] = streamer
+                _ctx.sink = streamer.feed if streamer else None
                 box["result"] = think(list(self.history), use_online)
             except Exception as error:
                 box["error"] = error
@@ -1152,6 +1103,8 @@ class Engine:
                 self.ui.add_message("note", "Stopped.")
                 return
             result = self._think()
+            if result is None and STREAM.get("streamer"):
+                STREAM["streamer"].cancel()   # do not speak an answer that was dropped
             if result is None:
                 if self.cancel.is_set():
                     self.ui.add_message("note", "Stopped.")
@@ -1175,7 +1128,13 @@ class Engine:
                 self.ui.add_message("jarvis", text, brain=brain, seconds=seconds)
                 memory.save(CHAT["id"], self.history)     # the chat is saved after every answer
                 if RUNTIME["speak"]:
-                    SPEAKER.say(text)
+                    streamer = STREAM.get("streamer")
+                    if streamer is not None and streamer.spoke and brain == "Gemini" and not streamer.dead:
+                        streamer.finish()         # the sentences already spoken are not repeated
+                    else:
+                        if streamer is not None and streamer.spoke:
+                            SPEAKER.stop()        # another brain answered, so drop the half-spoken text
+                        SPEAKER.say(text)
                 if self._absorb():
                     continue                  # you typed more while it answered: carry on
                 return
@@ -1260,6 +1219,7 @@ def main():
                     settings={"alerts": ALERTS_ENABLED, "alerts_phone": ALERTS_TO_PHONE, "tasks": TASKS_ENABLED,
                               "tasks_phone": TASKS_TO_PHONE, "max_runs": MAX_TASK_RUNS_PER_DAY})
     senses.init(approve=approve, vision=vision, agent_dir=access.AGENT_DIR)
+    usage.init(lambda: GEMINI_MODELS, lambda m: _exhausted.get(m, 0) > time.time(), GEMINI_DAILY_LIMIT)
     engine = Engine(app)
     app.on_send = engine.submit
     app.on_stop = engine.stop
@@ -1267,6 +1227,7 @@ def main():
     app.on_restart = engine.restart
     app.on_new_chat = engine.reset
     app.on_learn = engine.learn
+    app.usage = usage.snapshot
     app.on_open_chat = engine.open_chat
     app.on_delete_chat = memory.delete
     app.chat_list = memory.list_chats

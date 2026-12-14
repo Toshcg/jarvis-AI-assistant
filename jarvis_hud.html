@@ -8,6 +8,8 @@
 --glow:0 0 14px color-mix(in srgb,var(--acc) 50%,transparent)}
 [data-theme=light]{--bg:#e7f3f2;--panel:#f6fbfb;--text:#06393a;--dim:#4a807c;--grid:#c4dedc}
 [data-accent=GREEN]{--acc:#39ff88}[data-accent=AMBER]{--acc:#ffb938}[data-accent=PURPLE]{--acc:#b78cff}[data-accent=RED]{--acc:#ff5d6c}
+:root{--bar1:#4d8dff;--bar2:#c36bff;--bar3:#ffd24d}
+[data-accent=GREEN]{--bar3:#ff8a4d}[data-accent=AMBER]{--bar3:#39e0c8}[data-accent=PURPLE]{--bar2:#ff8a4d;--bar3:#39e0c8}[data-accent=RED]{--bar3:#39e0c8}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{background:radial-gradient(ellipse at center,color-mix(in srgb,var(--acc) 8%,var(--bg)) 0,var(--bg) 72%);color:var(--text);
@@ -34,7 +36,10 @@ header.panel{grid-column:1/4;flex-direction:row;align-items:center;justify-conte
 #left .panel,#right .panel{flex-shrink:0}
 #centre{display:flex;flex-direction:column;align-items:center;min-height:0}
 #core{font:700 17px Bahnschrift,'Segoe UI',sans-serif;letter-spacing:.22em;text-shadow:0 0 14px var(--acc);margin:8px 0}
-#radar{flex:1;width:100%;min-height:0;cursor:pointer}
+#stage{position:relative;flex:1;width:100%;min-height:0}
+#radar{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+#termlog{position:absolute;inset:0;overflow:hidden;padding:10px 16px;font:11px/1.45 Consolas,'DejaVu Sans Mono',monospace;color:var(--dim);opacity:.55;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 35%)}
+#termlog .l{white-space:pre-wrap;word-break:break-all}#termlog .e{color:var(--bad)}#termlog .w{color:var(--warn)}
 canvas{display:block}
 #wave{width:100%;height:54px}
 .big{font:700 26px Bahnschrift,'Segoe UI',sans-serif;text-align:center;margin:6px 0;text-shadow:0 0 12px var(--acc)}
@@ -42,6 +47,7 @@ canvas{display:block}
 .row{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}.row b{color:var(--text);font-weight:400}
 .track{height:10px;background:var(--grid);margin:3px 0 8px}
 .track i{display:block;height:100%;width:0;background:var(--acc);box-shadow:0 0 10px var(--acc);transition:width .4s}
+.track i.c1{background:var(--bar1);box-shadow:0 0 10px var(--bar1)}.track i.c2{background:var(--bar2);box-shadow:0 0 10px var(--bar2)}.track i.c3{background:var(--bar3);box-shadow:0 0 10px var(--bar3)}
 .track i.warn{background:var(--warn);box-shadow:0 0 10px var(--warn)}.track i.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}
 #wifibars{display:flex;align-items:flex-end;gap:4px;height:24px}#wifibars i{width:9px;background:var(--grid)}#wifibars i.on{background:var(--acc);box-shadow:0 0 8px var(--acc)}
 #eth{width:100%;height:36px}
@@ -96,11 +102,11 @@ letter-spacing:.1em;cursor:pointer;text-shadow:0 0 6px var(--acc);transition:.15
 </header>
 <aside id='left'>
  <section class='panel'><h3>SYSTEM // CPU PERFORMANCE</h3><div class='body'><canvas id='wave'></canvas><div class='big' id='cpuname'>CPU</div>
-  <div class='two'><div><b id='temp'>N/A</b><small>CPU TEMP</small></div><div><b id='uptime'>00:00:00</b><small>UPTIME</small></div></div></div></section>
+  <div class='two'><div><b id='temp'>N/A</b><small>CPU TEMP</small></div><div><b id='mhz'>N/A</b><small>CPU SPEED</small></div><div><b id='uptime'>00:00:00</b><small>UPTIME</small></div></div></div></section>
  <section class='panel'><h3>SYSTEM // SYSTEM RESOURCES</h3><div class='body'>
-  <div class='row'>CPU LOAD<b id='v-cpu'>--</b></div><div class='track'><i id='b-cpu'></i></div>
-  <div class='row'>MEMORY<b id='v-mem'>--</b></div><div class='track'><i id='b-mem'></i></div>
-  <div class='row'>STORAGE<b id='v-disk'>--</b></div><div class='track'><i id='b-disk'></i></div></div></section>
+  <div class='row'>CPU LOAD<b id='v-cpu'>--</b></div><div class='track'><i id='b-cpu' class='c1'></i></div>
+  <div class='row'>MEMORY<b id='v-mem'>--</b></div><div class='track'><i id='b-mem' class='c2'></i></div>
+  <div class='row'>STORAGE<b id='v-disk'>--</b></div><div class='track'><i id='b-disk' class='c3'></i></div></div></section>
  <section class='panel'><h3>SYSTEM // NETWORK</h3><div class='body'>
   <small>WIFI NETWORK</small><div class='row' style='align-items:flex-end'><b id='wifitext'>NOT CONNECTED</b><div id='wifibars'><i style='height:6px'></i><i style='height:10px'></i><i style='height:14px'></i><i style='height:18px'></i><i style='height:22px'></i></div></div>
   <small style='margin-top:6px' id='nlabel'>ETHERNET NETWORK</small><canvas id='eth'></canvas><div class='row'><b id='ethtext'>NOT CONNECTED</b></div></div></section>
@@ -111,7 +117,7 @@ letter-spacing:.1em;cursor:pointer;text-shadow:0 0 6px var(--acc);transition:.15
   <label class='sw'><input type='checkbox' id='sw-wake'><s></s>WAKE WORD (SAY JARVIS)</label>
   <div style='margin-top:8px'><select id='themeSel'><option>DARK</option><option>LIGHT</option></select><select id='accSel'><option>BLUE</option><option>GREEN</option><option>AMBER</option><option>PURPLE</option><option>RED</option></select></div></div></section>
 </aside>
-<main id='centre'><div id='core'>CORE ACTIVE</div><canvas id='radar'></canvas></main>
+<main id='centre'><div id='core'>CORE ACTIVE</div><div id='stage'><div id='termlog'></div><canvas id='radar'></canvas></div><button class='btn sm' id='b-usage' style='margin:6px 0'>BRAIN USAGE &amp; LIMITS</button></main>
 <aside id='right'>
  <section class='panel'><h3>SYSTEM // AGENT CONTROLS</h3><div class='body'>
   <button class='btn' id='b-new'>NEW CHAT</button><button class='btn' id='b-files'>FILES &amp; DISKS</button><button class='btn' id='b-restart'>RESTART BRAINS</button>
@@ -162,8 +168,8 @@ approval(id,q,title){modal(title,`<div class='q'>${esc(q)}</div>`,[['ALLOW',()=>
 choose(id,title,items){modal(title,items.map((t,i)=>`<label class='chk'><input type='checkbox' checked data-i='${i}'><span>${esc(t)}</span></label>`).join(''),
 [['SAVE TICKED',()=>api().answer_items(id,[...document.querySelectorAll('#mbody input:checked')].map(e=>items[+e.dataset.i])),'ok'],['SKIP',()=>api().answer_items(id,[]),'bad']],()=>api().answer_items(id,[]))}};
 /* ---------- live panels ---------- */
-function bar(k,f,t){f=Math.min(1,Math.max(0,f));const e=$('#b-'+k);e.style.width=(f*100)+'%';e.className=f>.92?'bad':f>.8?'warn':'';setText('#v-'+k,t)}
-function refresh(){const d=S.stats||{},e=S.engines||{};setText('#cpuname',d.cpu_name||'CPU');setText('#temp',d.temp!=null?d.temp.toFixed(1)+' °C':'N/A');
+function bar(k,f,t){f=Math.min(1,Math.max(0,f));const e=$('#b-'+k);e.style.width=(f*100)+'%';e.classList.toggle('bad',f>.92);e.classList.toggle('warn',f>.8&&f<=.92);setText('#v-'+k,t)}
+function refresh(){const d=S.stats||{},e=S.engines||{};if(S.log&&S.log.length)addLog(S.log);setText('#cpuname',d.cpu_name||'CPU');setText('#mhz',d.mhz?(d.mhz/1000).toFixed(2)+' GHz':'N/A');setText('#temp',d.temp!=null?d.temp.toFixed(1)+' °C':'N/A');
 const s=Math.floor(d.uptime||0);setText('#uptime',[s/3600|0,s%3600/60|0,s%60].map(n=>String(n).padStart(2,'0')).join(':'));
 bar('cpu',(d.cpu||0)/100,`${(d.cpu||0).toFixed(0)}% Load`);bar('mem',(d.mem_percent||0)/100,`${(d.mem_used||0).toFixed(1)} / ${(d.mem_total||0).toFixed(1)} GB`);
 bar('disk',(d.disk_percent||0)/100,`${d.disk_label||''} ${(d.disk_used||0).toFixed(0)} / ${(d.disk_total||0).toFixed(0)} GB`);
@@ -174,28 +180,49 @@ const[x,cw,ch]=fit($('#eth')),hist=h.history||[],peak=Math.max(10,...hist),slot=
 hist.forEach((v,i)=>{const hh=Math.max(2,v/peak*(ch-4));x.fillRect(2+i*slot,ch-hh,slot-4,hh)});
 ENG.forEach(([k,t])=>{const st=e[k]||'idle',r=$('#eng-'+k),sec=(S.timing||{})[k];r.querySelector('i').style.cssText=`background:var(${LIGHT[st]});box-shadow:0 0 9px var(${LIGHT[st]})`;
 r.querySelector('i').classList.toggle('p',['loading','busy','starting'].includes(st));const m=r.querySelector('em');m.textContent=STATUS[st]||st;m.style.color=`var(${LIGHT[st]})`;
-r.querySelector('span').textContent=(CFG.labels[k]||'')+(sec?'   '+sec.toFixed(1)+'s':'')});
+r.querySelector('span').textContent=(CFG.labels[k]||'')+usageText(k)+(sec?'   '+sec.toFixed(1)+'s':'')});
 const ss=['gemini','openrouter','local'].map(k=>e[k]);let st,col;
 if(ss.includes('ok')){const hot=(d.cpu||0)>95||(d.mem_percent||0)>93,weak=['limit','error'].includes(e.gemini);[st,col]=hot?['STRESSED','--warn']:weak?['DEGRADED','--warn']:['OPTIMAL','--ok']}
 else if(ss.some(v=>['starting','loading','busy'].includes(v)))[st,col]=['STARTING','--info'];else[st,col]=['OFFLINE','--bad'];
 const b=$('#sysstat');b.textContent='● '+st;b.style.color=`var(${col})`;$('#dot').style.display=unread?'block':'none';
 const f=S.flags||{};$('#stop').style.display=f.thinking?'block':'none';$('#cmd').placeholder=f.thinking?'TYPE TO ADD TO THIS REQUEST...':'ENTER COMMAND OR QUERY...';
 const mic=$('#mic'),ld=e.speech==='loading';mic.disabled=ld||!!f.listening;mic.textContent=ld?'...':f.listening?'REC':'MIC'}
-function radar(dt,state,col,now){const[x,w,h]=fit($('#radar'));if(w<60||h<60)return;const cx=w/2,cy=h/2,R=Math.min(w,h)/2-14,T=6.2832;
-const sp={idle:70,listening:130,thinking:260,speaking:160}[state]*Math.PI/180,prev=ctl.angle;ctl.angle=(ctl.angle+sp*dt)%T;
-x.lineWidth=1.5;x.shadowColor=col;x.shadowBlur=14;for(const k of[1,.75,.5,.25]){x.strokeStyle=rgba(col,k===1?.9:.4);x.beginPath();x.arc(cx,cy,R*k,0,T);x.stroke()}
-x.shadowBlur=0;x.strokeStyle=rgba(col,.25);x.beginPath();x.moveTo(cx-R,cy);x.lineTo(cx+R,cy);x.moveTo(cx,cy-R);x.lineTo(cx,cy+R);x.stroke();
-for(let i=0;i<72;i++){const a=i*T/72,l=i%3?5:9;x.beginPath();x.moveTo(cx+R*Math.cos(a),cy+R*Math.sin(a));x.lineTo(cx+(R-l)*Math.cos(a),cy+(R-l)*Math.sin(a));x.stroke()}
-const g=x.createConicGradient(ctl.angle-1.25,cx,cy);g.addColorStop(0,rgba(col,0));g.addColorStop(.2,rgba(col,.5));g.addColorStop(.2001,rgba(col,0));g.addColorStop(1,rgba(col,0));
-x.fillStyle=g;x.beginPath();x.arc(cx,cy,R,0,T);x.fill();x.shadowBlur=16;x.strokeStyle=col;x.lineWidth=2;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+R*Math.cos(ctl.angle),cy+R*Math.sin(ctl.angle));x.stroke();
-for(const b of ctl.blips){const cr=prev<=ctl.angle?(prev<b.a&&b.a<=ctl.angle):(b.a>prev||b.a<=ctl.angle);if(cr)b.hit=now;const age=(now-b.hit)/1000;
-if(age<3){x.fillStyle=rgba(col,1-age/3);x.shadowBlur=12;x.beginPath();x.arc(cx+R*b.d*Math.cos(b.a),cy+R*b.d*Math.sin(b.a),3+2*(1-age/3),0,T);x.fill()}
-if(Math.random()<.002){b.a=Math.random()*T;b.d=.2+Math.random()*.7}}
-x.fillStyle=col;x.beginPath();x.arc(cx,cy,4,0,T);x.fill()}
+function sphere(dt0,state,col,now){
+if(now-(ctl.sl||0)<30)return;const dt=Math.min(.1,(now-(ctl.sl||now-30))/1000);ctl.sl=now;
+const[x,w,h]=fit($('#radar'));if(w<80||h<80)return;const cx=w/2,cy=h/2,T=6.2832;
+const lv=state==='listening'?Math.min(1,(S.level||0)*1.5):state==='speaking'?.5+.5*Math.sin(now/90):state==='thinking'?.4+.4*Math.sin(now/160):.12*Math.sin(now/900)+.1;
+ctl.pulse=(ctl.pulse||0)*.8+lv*.2;const R=Math.min(w,h)/2*.58*(1+ctl.pulse*.06);
+ctl.rot=(ctl.rot||0)+({idle:.35,listening:.7,thinking:1.6,speaking:.9}[state])*dt;
+ctl.dots=ctl.dots||Array.from({length:70},()=>({lat:(Math.random()-.5)*3.1416,lon:Math.random()*T,r:1.05+Math.random()*.4,ph:Math.random()*T}));
+let g=x.createRadialGradient(cx,cy,R*.4,cx,cy,R*1.9);g.addColorStop(0,rgba(col,.3+ctl.pulse*.25));g.addColorStop(.5,rgba(col,.07));g.addColorStop(1,rgba(col,0));
+x.fillStyle=g;x.beginPath();x.arc(cx,cy,R*1.9,0,T);x.fill();
+g=x.createRadialGradient(cx-R*.35,cy-R*.4,R*.05,cx,cy,R);g.addColorStop(0,'rgba(255,255,255,.6)');g.addColorStop(.25,rgba(col,.55));g.addColorStop(.7,rgba(col,.16));g.addColorStop(1,rgba(col,.05));
+x.fillStyle=g;x.beginPath();x.arc(cx,cy,R,0,T);x.fill();
+x.lineWidth=2;x.strokeStyle=rgba(col,.85);x.shadowColor=col;x.shadowBlur=18;x.beginPath();x.arc(cx,cy,R,0,T);x.stroke();x.shadowBlur=0;
+const ct=Math.cos(.45),st=Math.sin(.45),back=new Path2D(),front=new Path2D();
+const P=(lat,lon,r=1)=>{const cl=Math.cos(lat),X=cl*Math.sin(lon+ctl.rot),Y=Math.sin(lat),Z=cl*Math.cos(lon+ctl.rot);return[cx+R*r*X,cy-R*r*(Y*ct-Z*st),Y*st+Z*ct]};
+const line=pts=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],p=(a[2]+b[2])>0?front:back;p.moveTo(a[0],a[1]);p.lineTo(b[0],b[1])}};
+for(let m=0;m<10;m++){const pts=[];for(let k=0;k<=36;k++)pts.push(P(-1.5708+k*3.1416/36,m*T/10));line(pts)}
+for(let l=-3;l<=3;l++){const pts=[];for(let k=0;k<=48;k++)pts.push(P(l*.39,k*T/48));line(pts)}
+x.lineWidth=1;x.strokeStyle=rgba(col,.12);x.stroke(back);x.strokeStyle=rgba(col,.5);x.stroke(front);
+for(let k=0;k<2;k++){x.strokeStyle=rgba(col,.35);x.lineWidth=1.2;x.beginPath();x.ellipse(cx,cy,R*1.28,R*.34,ctl.rot*(k?-.6:.5)+k*1.1,0,T);x.stroke()}
+if(state==='thinking')for(let k=0;k<3;k++){const ph=((now/900)+k/3)%1;x.strokeStyle=rgba(col,.45*(1-ph));x.beginPath();x.arc(cx,cy,R*(1+ph*.7),0,T);x.stroke()}
+if(state==='listening'){x.strokeStyle=rgba(col,.5);x.beginPath();x.arc(cx,cy,R*(1.06+ctl.pulse*.25),0,T);x.stroke()}
+for(const d of ctl.dots){const[px,py,pz]=P(d.lat,d.lon,d.r),tw=.5+.5*Math.sin(now/500+d.ph);x.fillStyle=rgba(col,(.15+.55*(pz+1)/2)*tw);x.beginPath();x.arc(px,py,1+1.3*(pz+1)/2,0,T);x.fill()}}
+
+
+
+
+
+
+
+
+
+
 function bars(c,vals,max,thick,col){const[x,w,h]=fit(c);x.strokeStyle=col;x.shadowColor=col;x.shadowBlur=8;x.lineWidth=thick;const mid=h/2,step=w/max;
 vals.forEach((v,i)=>{const a=Math.max(1.5,v*(mid-2)*(.65+.35*Math.random()));x.beginPath();x.moveTo(3+i*step,mid-a);x.lineTo(3+i*step,mid+a);x.stroke()})}
 function frame(now){const dt=Math.min(.2,(now-ctl.last)/1000);ctl.last=now;const f=S.flags||{},state=f.listening?'listening':f.thinking?'thinking':f.speaking?'speaking':'idle';
-const col=({listening:cv('--ok'),thinking:cv('--warn'),speaking:cv('--info')})[state]||cv('--acc');radar(dt,state,col,now);
+const col=({listening:cv('--ok'),thinking:cv('--warn'),speaking:cv('--info')})[state]||cv('--acc');sphere(dt,state,col,now);
 bars($('#wave'),(((S.stats||{}).history)||[]).map(v=>v/100),48,2,cv('--acc'));
 const lv=({listening:S.level||0,speaking:.25+.6*Math.random(),thinking:.15+.2*Math.random()})[state]??.06*Math.random();ctl.wave.push(Math.min(1,lv));ctl.wave.shift();
 bars($('#wavebar'),ctl.wave,60,3,cv('--acc'));setText('#core',{idle:'CORE ACTIVE',listening:'LISTENING',thinking:'PROCESSING',speaking:'SPEAKING'}[state]);
@@ -222,6 +249,16 @@ document.querySelectorAll('[data-d]').forEach(e=>e.onclick=async()=>{await api()
 function openNotes(){unread=0;modal('NOTIFICATIONS',`<div class='q'>${esc(notes.slice(-40).join('\n')||'Nothing yet.')}</div>`,[['CLOSE',()=>true,'']])}
 function openSettings(){modal('SETTINGS',`<div class='q'>Settings live in jarvis_config.py, next to jarvis.py. Change a value there and restart Jarvis.\n\n${esc(Object.entries(CFG.labels).map(([k,v])=>k+': '+v).join('\n'))}</div>`,
 [['OPEN jarvis_config.py',()=>{api().open_config();return false},''],['CLOSE',()=>true,'']])}
+/* ---------- log, usage and quota ---------- */
+function addLog(lines){const t=$('#termlog');for(const[l,tx]of lines){const d=document.createElement('div');d.className='l '+l;d.textContent=tx;t.appendChild(d)}while(t.children.length>60)t.removeChild(t.firstChild)}
+function usageText(k){const u=S.usage;if(!u)return'';const ms=u.models||[];if(k==='gemini'){const a=ms.reduce((s,m)=>s+m.used,0),l=ms.reduce((s,m)=>s+m.limit,0);return l?'   '+a+'/'+l+' today':''}if(k==='openrouter')return'   '+(u.openrouter||0)+' today';if(k==='local')return'   '+(u.local||0)+' today';return''}
+function openUsage(){const u=S.usage||{models:[]},e=S.engines||{},er=u.errors||{};
+const bar=f=>`<div class='track'><i class='c1${f>.9?' bad':f>.75?' warn':''}' style='width:${Math.min(100,f*100)}%'></i></div>`;
+const st=k=>`<div class='row'>Status<b>${esc(STATUS[e[k]||'idle']||e[k])}</b></div>`;
+const err=k=>er[k]?`<div class='q' style='color:var(--bad);margin:2px 0 8px'>Last error: ${esc(er[k])}</div>`:'';
+const head=t=>`<div style='margin:12px 0 4px;color:var(--acc);font-weight:700;letter-spacing:.1em'>${t}</div>`;
+const gem=(u.models||[]).map(m=>`<div class='row'>${esc(m.name)}<b>${m.used} / ${m.limit} today${m.blocked?' - LIMIT REACHED':''}</b></div>${bar(m.used/m.limit)}`).join('')||'<div class="q">No Gemini key found.</div>';
+modal('BRAIN USAGE & LIMITS',`<div class='q'>Daily counts reset in about ${esc(u.resets||'?')}. Gemini resets at midnight Pacific time. These are this program's own counts, so requests made by other programs with the same key are not included.</div>${head('GEMINI')}${st('gemini')}${gem}${err('gemini')}${head('OPENROUTER (FREE ROUTER)')}${st('openrouter')}<div class='row'>Requests today<b>${u.openrouter||0}</b></div>${err('openrouter')}${head('LOCAL MODEL')}${st('local')}<div class='row'>Requests today<b>${u.local||0}</b></div>${err('local')}`,[['CLOSE',()=>true,'']])}
 /* ---------- wiring ---------- */
 function send(){const i=$('#cmd'),t=i.value.trim();if(!t)return;i.value='';api().send(t)}
 function newChat(){hud.clear();api().new_chat()}
@@ -229,7 +266,7 @@ addEventListener('DOMContentLoaded',()=>{
 const box=$('#engines');ENG.forEach(([k,t])=>{const r=document.createElement('div');r.className='eng';r.id='eng-'+k;r.innerHTML=`<i></i><b>${t}</b><em>--</em><span></span>`;box.appendChild(r)});
 $('#send').onclick=send;$('#cmd').onkeydown=e=>{if(e.key==='Enter')send()};$('#mic').onclick=()=>api().talk();$('#stop').onclick=()=>api().stop();$('#radar').onclick=()=>api().talk();
 $('#b-new').onclick=newChat;$('#b-files').onclick=openFiles;$('#b-restart').onclick=()=>api().restart();$('#b-chats').onclick=openChats;$('#b-learn').onclick=()=>api().learn();
-$('#bell').onclick=openNotes;$('#gear').onclick=openSettings;
+$('#bell').onclick=openNotes;$('#gear').onclick=openSettings;$('#b-usage').onclick=openUsage;
 for(const k of['speak','local_only','think','wake'])$('#sw-'+k).onchange=e=>api().toggle(k,e.target.checked);
 const ui=()=>{const r=document.documentElement;r.dataset.theme=$('#themeSel').value.toLowerCase();r.dataset.accent=$('#accSel').value;api().save_ui($('#themeSel').value,$('#accSel').value)};
 $('#themeSel').onchange=ui;$('#accSel').onchange=ui;
