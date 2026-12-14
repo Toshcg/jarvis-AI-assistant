@@ -4,7 +4,7 @@
 
 Jarvis is a personal AI assistant for Windows and Linux, written in Python. Talk to it or type to it in a glowing sci-fi HUD window, or message it from your phone over Telegram. It answers on screen and out loud, and it acts on your computer through **59 built-in tools**, with a manual **Allow** click required for anything risky.
 
-<img width="1313" height="736" alt="hud" src="https://github.com/user-attachments/assets/9094eb98-add4-4e15-bd1b-f9e9521cc850" />
+<img width="1310" height="736" alt="image_ff020058" src="https://github.com/user-attachments/assets/28db4e4b-3e89-46e2-9f23-816444a1dee6" />
 
 ## Table of Contents
 * [Key Features](#key-features)
