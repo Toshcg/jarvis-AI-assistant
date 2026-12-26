@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from dotenv import load_dotenv
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -35,6 +36,8 @@ import jarvis_speech as speech
 import jarvis_usage as usage
 import jarvis_brains as extrabrains
 # the window (jarvis_web or jarvis_ui) is chosen inside main()
+
+load_dotenv()
 
 IS_WINDOWS = sys.platform == "win32"
 
