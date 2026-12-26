@@ -27,6 +27,10 @@ import jarvis_plugins as plugins
 import jarvis_tools_b as phaseb
 import jarvis_background as background
 import jarvis_senses as senses
+import jarvis_lab as lab
+import jarvis_agents as agents
+import jarvis_vision as vision_service
+import jarvis_screen as screen
 import jarvis_speech as speech
 import jarvis_usage as usage
 import jarvis_brains as extrabrains
@@ -336,6 +340,12 @@ def notify(text):
     """Show a message and say it out loud. Reminders use this."""
     if UI["app"]:
         UI["app"].add_message("note", text)
+    if getattr(UI["app"], "hidden", False):     # in the tray: a notification, no voice
+        try:
+            UI["app"].tray.notify(text[:250], AGENT_NAME)
+        except Exception:
+            pass                                # some Linux trays cannot show notifications
+        return
     if RUNTIME["speak"]:
         SPEAKER.say(text)
 
@@ -429,18 +439,8 @@ def draft_whatsapp(phone: str, message: str):
 
 
 def vision(image_bytes, mime, question):
-    """Ask Gemini about an image. The screenshot and image tools use this."""
-    if CLIENTS["vision"] is None:
-        return "Error: image tools need a Gemini key and internet."
-    types = CLIENTS["types"]
-    try:
-        usage.count("gemini:" + GEMINI_MODELS[0])
-        response = CLIENTS["vision"].models.generate_content(
-            model=GEMINI_MODELS[0],
-            contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime), question or "Describe this image."])
-    except Exception as error:
-        return f"Error: could not look at the image ({error})."
-    return response.text or "(Gemini gave no answer)"
+    """Ask a vision service about an image (Gemini, then Claude, Groq, OpenRouter)."""
+    return vision_service.look(image_bytes, mime, question)
 
 
 def plain_fetch(url):
@@ -566,7 +566,7 @@ def load_plugins():
 
 
 # The file tools come from jarvis_access.py. The older versions in jarvis_extra_pt2.py are left out.
-TOOL_FUNCTIONS = (access.TOOLS + [open_app, web_search, open_page, draft_whatsapp, search_past_chats, verify_with_search, list_plugins] + phaseb.TOOLS + background.TOOLS + senses.TOOLS
+TOOL_FUNCTIONS = (access.TOOLS + [open_app, web_search, open_page, draft_whatsapp, search_past_chats, verify_with_search, list_plugins] + phaseb.TOOLS + background.TOOLS + senses.TOOLS + lab.TOOLS + screen.TOOLS
                   + [f for f in extra.TOOLS if f.__name__ not in {t.__name__ for t in access.TOOLS}])
 TOOLS_BY_NAME = {f.__name__: f for f in TOOL_FUNCTIONS}
 
@@ -778,7 +778,9 @@ def ask_openrouter(history):
 
 def ask_local(history):
     usage.count("local")
-    response = ollama.chat(model=LOCAL_MODEL, keep_alive=LOCAL_KEEP_ALIVE, tools=[f for f in LOCAL_TOOLS if f.__name__ in active_names()],
+    wanted = agents.choose(history)                  # a small set of tools for the words in the request, or None
+    allowed = active_names() if wanted is None else (active_names() & wanted)
+    response = ollama.chat(model=LOCAL_MODEL, keep_alive=LOCAL_KEEP_ALIVE, tools=[f for f in LOCAL_TOOLS if f.__name__ in allowed],
                            messages=[{"role": "system", "content": system_text()}] + history)
     message = response["message"]
     calls = [(c["function"]["name"], dict(c["function"]["arguments"])) for c in (message.get("tool_calls") or [])]
@@ -1258,6 +1260,10 @@ def remote_reset(sender):
 
 
 def main():
+    import jarvis_os
+    if not jarvis_os.single_instance():
+        print("Jarvis is already running. Look for its tray icon.")
+        return
     extrabrains.init(lambda name, default=None: globals().get(name, default), STATE, usage, lambda: system_text(),
                      lambda: [s for s in TOOL_SCHEMAS if s["function"]["name"] in active_names()],
                      lambda: (None if remote_active() else getattr(_ctx, "sink", None),
@@ -1287,6 +1293,9 @@ def main():
                     settings={"alerts": ALERTS_ENABLED, "alerts_phone": ALERTS_TO_PHONE, "tasks": TASKS_ENABLED,
                               "tasks_phone": TASKS_TO_PHONE, "max_runs": MAX_TASK_RUNS_PER_DAY})
     senses.init(approve=approve, vision=vision, agent_dir=access.AGENT_DIR)
+    lab.init(approve=approve, safe_path=access.resolve, allowed_dir=access.AGENT_DIR, notify=notify)
+    vision_service.init(CLIENTS, usage, lambda name, default=None: globals().get(name, default))
+    screen.init(approve=approve, vision=vision, allowed_dir=access.AGENT_DIR, own_titles=[AGENT_NAME, 'Jarvis Quick Bar'])
     usage.init(lambda: GEMINI_MODELS, lambda m: _exhausted.get(m, 0) > time.time(), GEMINI_DAILY_LIMIT)
     engine = Engine(app)
     app.on_send = engine.submit
@@ -1334,9 +1343,11 @@ def main():
     hello = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
     greeting = f"{hello}, {ADDRESS}."
     app.add_message("jarvis", greeting)
-    if RUNTIME["speak"]:
+    tray = "--no-tray" not in sys.argv and hasattr(app, "_on_closing")
+    start_hidden = "--tray" in sys.argv
+    if RUNTIME["speak"] and not start_hidden:
         SPEAKER.say(greeting)
-    app.mainloop()
+    app.mainloop(tray=tray, start_hidden=start_hidden)
 
 
 if __name__ == "__main__":

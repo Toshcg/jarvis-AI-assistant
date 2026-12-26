@@ -65,6 +65,9 @@ GROUPS = [
         ("TELEGRAM_ENABLED", "Telegram bot on", "bool", None, False, "Allowed users are set in jarvis_config.py"),
         ("TELEGRAM_MAX_PER_HOUR", "Telegram messages per hour", "int", None, False, ""),
     ]),
+    ("QUICK BAR", [
+        ("QUICKBAR_OPACITY", "Quick bar opacity", "float", None, True, "0.3 see-through, 1.0 solid"),
+    ]),
 ]
 
 
@@ -109,13 +112,16 @@ def apply(g):
                 pass
 
 
+DEFAULTS = {"QUICKBAR_OPACITY": 0.92}   # shown in the panel until you change it
+
+
 def view(g):
     """The settings and their current values, for the panel."""
     groups = []
     for name, fields in GROUPS:
         rows = []
         for key, label, kind, options, live, help_text in fields:
-            value = g.get(key)
+            value = g.get(key, DEFAULTS.get(key))
             if kind == "list":
                 value = ", ".join(str(v) for v in (value or []))
             rows.append({"key": key, "label": label, "type": kind, "options": options, "value": value,

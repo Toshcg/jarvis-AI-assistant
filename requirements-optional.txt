@@ -4,3 +4,5 @@ anthropic              # the Anthropic (Claude) brain
 sentence-transformers  # search by meaning over your chats and notes
 pyserial               # serial devices such as Arduino
 opencv-python          # the webcam
+pystray                # the tray icon
+pillow

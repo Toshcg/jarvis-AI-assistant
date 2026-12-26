@@ -2,7 +2,7 @@
 
 > **Status:** Active development | **Platform:** Windows and Linux | **Language:** Python
 
-Jarvis is a personal AI assistant written in Python. Talk to it or type to it in a glowing sci-fi HUD window, or message it from your phone over Telegram. It answers on screen and out loud, and it acts on your computer through **61 built-in tools**, with a manual **Allow** click required for anything risky.
+Jarvis is a personal AI assistant written in Python. Talk to it or type to it in a glowing sci-fi HUD window, or message it from your phone over Telegram. It answers on screen and out loud, and it acts on your computer through **70 built-in tools**, with a manual **Allow** click required for anything risky.
 
 <!-- Add a screenshot of the HUD here, for example: ![Jarvis HUD](docs/hud.png) -->
 
@@ -32,7 +32,7 @@ Jarvis can use several AI services and moves to the next one when a brain fails 
 * Text to speech with Piper, kept running with its voice loaded and spoken sentence by sentence, starting while Gemini or Claude is still writing. Native Windows and Linux voices are the fallback.
 * An optional hands-free **wake word** ("Jarvis"), off by default. Audio is processed only on your computer.
 
-### 61 built-in tools
+### 70 built-in tools
 | Group | Tools |
 |---|---|
 | **Files and disks (13)** | list, find, search inside files, read, write, make folders, move, copy, delete to a recoverable trash, list and restore earlier versions, show changes |
@@ -44,6 +44,16 @@ Jarvis can use several AI services and moves to the next one when a brain fails 
 | **System and apps (5)** | system info, approved apps, allowlisted network commands, activity log, **security check** |
 | **Code, data and devices (6)** | approval-gated Python scripts with plain-English summaries, SQLite databases, serial devices such as Arduino |
 | **Automation (7)** | scheduled tasks, folder watching, plugin list |
+| **Active window (2)** | name the window you were using; capture only that window and ask about it |
+| **Security lab and notes (4)** | Nmap scans of your own lab, packet capture and login log summaries, Obsidian notes |
+| **Desktop controls (3)** | volume, screen brightness, Wi-Fi on and off |
+
+### Desktop copilot (v5)
+* **System tray:** closing the window hides Jarvis in the tray, where it keeps running. The tray menu can open it, start it at login or quit.
+* **Quick bar:** press `Ctrl+Shift+J` for a small command bar over other apps, with text and voice input, **Esc** to close and **Expand** for the full HUD. Its opacity is a setting (Windows).
+* **Screen help:** "explain this error" captures only the window you were using, after you allow it.
+* **Vision fallback:** pictures go to Gemini, then Claude, Groq and OpenRouter, using whichever has a key and answers.
+* **Smaller tool sets for the local model:** each request offers it only the tools that match, at most 8.
 
 ### Memory and learning
 * **Saved chats** with automatic summaries, a Past chats window, and keyword and **meaning-based search** across old conversations and your notes (the meaning search runs on your computer).
@@ -72,6 +82,8 @@ An optional polling bot lets approved user IDs message Jarvis from a phone. Remo
 * **Web requests** block addresses on your own network and never follow redirects automatically. **The live browser** asks once per website, then before every click and typed text, and never types into password fields.
 * **Telegram and scheduled tasks** use only the short remote tool list. Only the user IDs you list are answered.
 * **Script limits:** `run_python` has a memory cap and, on Windows, cannot start other programs. It is **not** a full sandbox: a script can still read your files and use the internet, so read the summary and the warnings.
+* **Screen captures** are uploaded to the AI service that answers, and a copy is kept in `agent_files/screenshots`.
+* **Lab and desktop tools** ask before acting. Nmap only reaches addresses in `LAB_TARGETS` (your own computer by default), at most a /24. Only scan systems you are allowed to test.
 * **Security check:** ask Jarvis to run one. It reports administrator rights, plain-text keys, risky remote tools and Git mistakes. It changes nothing.
 * Free AI tiers often use your prompts to improve their models. Use Local only for private work.
 
@@ -93,6 +105,9 @@ An optional polling bot lets approved user IDs message Jarvis from a phone. Remo
 * `jarvis_background.py` and `jarvis_senses.py`: tasks, alerts, folder watching, webcam and wake word.
 * `jarvis_settings.py` and `jarvis_secrets.py`: the settings panel and the key store.
 * `jarvis_telegram.py`: the Telegram bot.
+* `jarvis_os.py`, `jarvis_tray.py` and `jarvis_quickbar.py`: start at login, the tray icon and the quick bar.
+* `jarvis_screen.py` and `jarvis_vision.py`: active-window capture and the vision fallback.
+* `jarvis_agents.py`: tool sets for the local model. `jarvis_lab.py`: lab, Obsidian and desktop tools.
 * `jarvis_config.example.py`: copy it to `jarvis_config.py` for your own settings.
 * `check_install.py`, `brains_check.py`, `extract_jarvis.py`: helper scripts. See `DEVELOPMENT.md`.
 
@@ -103,8 +118,8 @@ An optional polling bot lets approved user IDs message Jarvis from a phone. Remo
 ## Quick Start (Windows)
 
 ```bash
-git clone https://github.com/YOUR-NAME/YOUR-REPO.git
-cd YOUR-REPO
+git clone https://github.com/Toshcg/jarvis-AI-assistant.git
+cd jarvis-AI-assistant
 python -m pip install -r requirements.txt
 python -m playwright install chromium
 python check_install.py
@@ -113,6 +128,13 @@ Optional extras (classic window, Claude, meaning search, serial devices, webcam)
 ```bash
 python -m pip install -r requirements-optional.txt
 ```
+For the New features:
+```bash
+python -m pip install pystray pillow pynput mss
+python -m pip install pycaw comtypes
+```
+The second line is for volume control on Windows. Install [Nmap](https://nmap.org) and [Wireshark](https://www.wireshark.org) (for `tshark`) if you want the lab tools. On Kali: `sudo apt install xdotool nmap tshark brightnessctl`.
+
 *(Optional, for offline AI)* Install [Ollama](https://ollama.com) and run `ollama pull llama3.2:1b`.
 
 ### Add your keys
@@ -132,13 +154,20 @@ Open a new terminal after setting variables.
 ```cmd
 python jarvis.py
 ```
-If something goes wrong, run `python check_install.py`, then `python brains_check.py`. On Linux, pywebview needs a GTK or Qt web engine (see its installation guide), or set `UI_ENGINE = "classic"`.
+`python jarvis.py --tray` starts hidden in the tray, and `--no-tray` turns the tray off. If something goes wrong, run `python check_install.py`, then `python brains_check.py`. On Linux, pywebview needs a GTK or Qt web engine (see its installation guide), or set `UI_ENGINE = "classic"`.
 
 ---
 
 ## Configuration
 
 Copy `jarvis_config.example.py` to `jarvis_config.py`, or use the settings panel in the HUD (the gear icon). Settings saved in the panel win over the file.
+
+Optional v5 settings for `jarvis_config.py`:
+```python
+QUICKBAR_OPACITY = 0.92              # 0.3 to 1.0, also in the settings panel
+LAB_TARGETS = ["127.0.0.1"]          # lab addresses Nmap may scan
+OBSIDIAN_VAULT = r"C:\path\to\your\vault"
+```
 
 ## Telegram Setup
 
@@ -153,12 +182,13 @@ Bot chats are not end-to-end encrypted, so never send secrets.
 
 ## Testing Status
 
-Jarvis is built and tested by one person on a Windows 11 laptop with 8 GB of RAM. The core assistant, the HUD, the tools, the extra brains, meaning search and the key store have been in regular use. The Telegram bot, scheduled tasks, the webcam, the wake word and the Linux build are newer and less tested. Please report problems in the Issues tab.
+Jarvis is built and tested by one person on a Windows 11 laptop with 8 GB of RAM. The core assistant, the HUD, the tools, the extra brains, meaning search and the key store have been in regular use. The Telegram bot, scheduled tasks, the webcam, the wake word and the Linux build are newer and less tested. The v5 features are new: the tray, quick bar and screen help have been tried on Windows, the lab and desktop tools have had little testing, and none of v5 has been tested on Linux yet. Please report problems in the Issues tab.
 
 ---
 
 ## Roadmap
 
+* **Kali Linux testing** of the v5 features on real hardware.
 * **Standalone packaging:** a one-click installer for Windows and Linux.
 * **Guest mode:** a restricted profile so another person can use Jarvis without reaching private files.
 * **A fine-tuned small local model** trained on your own examples.

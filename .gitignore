@@ -28,3 +28,9 @@ venv/
 *.log
 *.bak
 *.zip
+apply_agents.py
+apply_opacity_setting.py
+apply_phase2.py
+apply_phase3.py
+apply_phase4b.py
+apply_vision.py

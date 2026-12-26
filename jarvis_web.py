@@ -245,6 +245,8 @@ class App:
             self._next += 1
         box = {"event": threading.Event(), "value": default}
         self._pending[ident] = box
+        if self.hidden:
+            self.show()                          # never leave a question waiting unseen
         self._js(call.replace("@ID@", str(ident)))
         box["event"].wait()
         self._pending.pop(ident, None)
@@ -275,6 +277,9 @@ class App:
 
     # ---------- RUNNING THE WINDOW ----------
     def _on_loaded(self):
+        if getattr(self, "start_hidden", False):
+            self.start_hidden = False
+            self.window.hide()
         config = {"name": self.name_, "user": self.user_label, "theme": self.theme, "accent": self.accent_name,
                   "labels": self.labels, "titles": getattr(self, "titles", {}), "sounds": bool(self.sounds),
                   "runtime": {k: bool(v) for k, v in self.runtime.items()}}
@@ -294,6 +299,9 @@ class App:
         """Four times a second, send the page the live numbers."""
         while True:
             time.sleep(0.25)
+            if self.hidden:
+                self._take_log()
+                continue
             try:
                 payload = {"stats": self.monitor.snapshot() if self.monitor else {},
                            "engines": dict(self.brain_state),
@@ -305,7 +313,28 @@ class App:
             except Exception:
                 pass
 
-    def mainloop(self):
+    hidden = quitting = False
+    tray = None
+
+    def show(self):
+        self.hidden = False
+        if self.window:
+            self.window.show()
+
+    def quit(self):
+        self.quitting = True
+        if self.tray:
+            self.tray.stop()
+        self.window.destroy()
+
+    def _on_closing(self):
+        """With a tray icon, closing the window only hides it."""
+        if self.tray and not self.quitting:
+            self.hidden = True
+            threading.Timer(0.1, self.window.hide).start()
+            return False
+
+    def mainloop(self, tray=False, start_hidden=False):
         if not HTML.exists():
             raise SystemExit("jarvis_hud.html is missing. Save it next to jarvis.py.")
         options = dict(html=HTML.read_text(encoding="utf-8"), js_api=Api(self), width=1360, height=900,
@@ -314,6 +343,22 @@ class App:
             self.window = webview.create_window(self.name_, text_select=True, **options)
         except TypeError:                       # an older pywebview without text_select
             self.window = webview.create_window(self.name_, **options)
+        if tray:
+            try:
+                import jarvis_tray
+                self.tray = jarvis_tray.start(self, self.name_)
+                if start_hidden:
+                    self.hidden = True
+                    self.start_hidden = True
+            except Exception as e:              # no pystray or no tray: keep the normal window
+                print(f"Tray not available: {e}")
+        self.window.events.closing += self._on_closing
         self.window.events.loaded += self._on_loaded
         self.window.events.closed += self._on_closed
+        if self.tray:
+            try:
+                import jarvis_quickbar
+                jarvis_quickbar.install(self)
+            except Exception as e:
+                print(f"Quick bar not available: {e}")
         webview.start()

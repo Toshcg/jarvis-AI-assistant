@@ -221,7 +221,7 @@ def take_screenshot():
 
 def look_at_screen(question: str):
     """Take a screenshot and answer a question about what is on the screen, for example what error is showing."""
-    if not CTX["approve"]("Take a screenshot and send it to Gemini to look at?\n\nIt will be uploaded to Google."):
+    if not CTX["approve"]("Take a screenshot and send it to an online AI service to look at?\n\nIt will be uploaded to the first service that answers (Gemini, then Claude, Groq or OpenRouter)."):
         return DENIED
     path = _grab_screen()
     return CTX["vision"](path.read_bytes(), "image/png", question)
