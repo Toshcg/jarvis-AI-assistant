@@ -1,0 +1,6 @@
+# Install only what you need: python -m pip install -r requirements-optional.txt
+customtkinter          # the classic Tkinter window (a fallback for the HUD)
+anthropic              # the Anthropic (Claude) brain
+sentence-transformers  # search by meaning over your chats and notes
+pyserial               # serial devices such as Arduino
+opencv-python          # the webcam

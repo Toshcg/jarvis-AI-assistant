@@ -89,6 +89,12 @@ class Api:
     def access_pause(self, value):
         self._app.access.set_paused(bool(value))
 
+    def settings_get(self):
+        return self._app.settings_get()
+
+    def settings_set(self, changes):
+        return self._app.settings_set(dict(changes))
+
     def open_config(self):
         path = Path(__file__).with_name("jarvis_config.py")
         if not path.exists():
@@ -120,6 +126,8 @@ class App:
         self._queue = []                        # page calls made before the page finished loading
         self._pending = {}
         self._next = 1
+        self.settings_get = lambda: {"groups": []}   # jarvis.py plugs in the settings panel functions
+        self.settings_set = lambda changes: {"message": "Settings are not available."}
         self.usage = lambda: {}                   # jarvis.py plugs in the brain usage counter
         self._log, self._log_lock = [], threading.Lock()
         self.install_log_tap()
@@ -176,6 +184,13 @@ class App:
 
     def clear_chat(self):
         self._js("hud.clear()")
+
+    def stream_text(self, piece):
+        """Show a few more words of the answer while it is still being written."""
+        self._js("hud.stream(%s)" % json.dumps(piece))
+
+    def stream_end(self, final=False):
+        self._js("hud.streamEnd(%s)" % ("true" if final else "false"))
 
     def install_log_tap(self):
         """Copy everything the program prints, and every error, into the HUD. It shows behind the sphere."""
@@ -241,9 +256,9 @@ class App:
             box["value"] = value
             box["event"].set()
 
-    def approve(self, question, title="Jarvis needs your OK"):
-        """Allow or Deny, shown in the page. Closing it counts as Deny."""
-        return self._ask("hud.approval(@ID@,%s,%s)" % (json.dumps(question), json.dumps(title)), False)
+    def approve(self, question, title="Jarvis needs your OK", detail=""):
+        """Allow or Deny, shown in the page. detail is long text, such as code, kept behind a Show button."""
+        return self._ask("hud.approval(@ID@,%s,%s,%s)" % (json.dumps(question), json.dumps(title), json.dumps(detail)), False)
 
     def choose_items(self, title, items):
         """Tick boxes in the page. Returns the items that were ticked."""
@@ -261,7 +276,7 @@ class App:
     # ---------- RUNNING THE WINDOW ----------
     def _on_loaded(self):
         config = {"name": self.name_, "user": self.user_label, "theme": self.theme, "accent": self.accent_name,
-                  "labels": self.labels, "sounds": bool(self.sounds),
+                  "labels": self.labels, "titles": getattr(self, "titles", {}), "sounds": bool(self.sounds),
                   "runtime": {k: bool(v) for k, v in self.runtime.items()}}
         self._eval("hud.config(" + json.dumps(config) + ")")
         with self._lock:

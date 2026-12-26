@@ -212,14 +212,43 @@ def serial_send(port: str, text: str, baud: str = "9600", seconds: str = "1"):
 
 
 # ---------- RUNNING PYTHON ----------
-def run_python(code: str, timeout_seconds: str = ""):
-    """Run a Python script on this computer and return its output. The user sees the full code and must approve it. Use it for calculations, data work and small automations, and only for what the user asked."""
+RISKS = (
+    (r"os\.remove|os\.unlink|shutil\.rmtree|\.unlink\(|os\.rmdir|rmdir\(", "It deletes files or folders."),
+    (r"open\([^)]*[\x22\x27][wax]|write_text|write_bytes|shutil\.(copy|move)|os\.rename|\.rename\(",
+     "It creates, changes, copies or moves files."),
+    (r"requests|urllib|http\.client|socket|smtplib|ftplib|webbrowser|aiohttp", "It uses the internet or opens web pages."),
+    (r"subprocess|os\.system|os\.popen|Popen|\beval\(|\bexec\(|__import__|importlib",
+     "It runs other programs, or code that is built while it runs."),
+    (r"winreg|ctypes|shutdown|schtasks|taskkill|reg add|powershell|cmd /c",
+     "It touches system settings, processes or the registry."),
+    (r"\.ssh|\.aws|\.env|passwd|shadow|credentials|Login Data|Cookies|keychain",
+     "It mentions files that may hold passwords or keys."),
+    (r"base64|zlib|codecs\.decode|bytes\.fromhex|b64decode", "It contains encoded text, which can hide what the code does."),
+    (r"pip install|ensurepip|get-pip", "It installs software."),
+)
+
+
+def scan_code(code):
+    """Plain warnings about risky things a script does, found by simple pattern matching."""
+    found = [text for pattern, text in RISKS if re.search(pattern, code, re.I)]
+    if code.count("\n") > 80:
+        found.append("It is long (over 80 lines), so it is hard to check.")
+    return found
+
+
+def run_python(code: str, purpose: str = "", timeout_seconds: str = ""):
+    """Run a Python script on this computer and return its output. The user must approve it. Always fill purpose with one or two plain sentences, in everyday words, saying what the script does and why, because the user may not be able to read code. Use it for calculations, data work and small automations, and only for what the user asked."""
     if len(code) > 6000:
         return "Error: the script is too long (the limit is 6000 characters)."
     limit = min(60, max(1, int(timeout_seconds))) if timeout_seconds.strip().isdigit() else CTX["code_timeout"]
     question = (f"Run this Python script?\n\nIt runs with your normal permissions and is not sandboxed. "
-                f"Time limit: {limit} seconds.\n\n{code}")
-    if not CTX["approve"](question):
+                f"Time limit: {limit} seconds.")
+    warnings = scan_code(code)
+    what = purpose.strip()[:500] or "The AI gave no explanation."
+    check = ("WATCH OUT FOR (found by an automatic check of the code):\n- " + "\n- ".join(warnings) if warnings
+             else "The automatic check found nothing risky, but it cannot catch everything.")
+    question = f"WHAT IT DOES (written by the AI, so compare it with the warnings and the code):\n{what}\n\n{check}\n\n" + question
+    if not CTX["approve"](question, detail=code):
         return DENIED
     folder = CTX["agent_dir"] / "scratch"
     folder.mkdir(parents=True, exist_ok=True)

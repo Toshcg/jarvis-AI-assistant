@@ -1,0 +1,16 @@
+google-genai>=1.51.0
+openai
+ollama
+playwright
+ddgs
+openai-whisper
+sounddevice
+numpy
+psutil
+pypdf
+python-docx
+openpyxl
+pyperclip
+mss
+pywebview
+keyring

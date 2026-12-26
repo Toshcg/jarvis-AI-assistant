@@ -11,7 +11,7 @@ import customtkinter as ctk
 
 
 class Dialogs:
-    def approve(self, question, title="Jarvis needs your OK"):
+    def approve(self, question, title="Jarvis needs your OK", detail=""):
         """Show Allow and Deny buttons and wait for the click. Closing the window counts as Deny."""
         result = {"ok": False}
         done = threading.Event()
@@ -25,7 +25,7 @@ class Dialogs:
             ctk.CTkLabel(win, text=title, font=ctk.CTkFont(size=18, weight="bold")).pack(pady=(14, 6))
             box = ctk.CTkTextbox(win, wrap="word", height=190)
             box.pack(fill="both", expand=True, padx=16)
-            box.insert("1.0", question)
+            box.insert("1.0", question + ("\n\n--- FULL CODE ---\n" + detail if detail else ""))
             box.configure(state="disabled")
             buttons = ctk.CTkFrame(win, fg_color="transparent")
             buttons.pack(pady=12)

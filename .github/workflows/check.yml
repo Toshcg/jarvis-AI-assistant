@@ -1,0 +1,17 @@
+name: Check
+on: [push, pull_request]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Every Python file compiles
+        run: python check_install.py --syntax-only
+      - name: Look for mistakes such as missing names (does not fail the build)
+        continue-on-error: true
+        run: |
+          python -m pip install pyflakes
+          python -m pyflakes .

@@ -135,7 +135,8 @@ const $=s=>document.querySelector(s),api=()=>window.pywebview.api,cv=n=>getCompu
 const esc=t=>String(t).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const STATUS={ok:'ONLINE',limit:'AT LIMIT',error:'ERROR',loading:'LOADING',busy:'WORKING',starting:'STARTING',off:'OFF',idle:'STANDBY'};
 const LIGHT={ok:'--ok',limit:'--warn',error:'--bad',loading:'--info',busy:'--info',starting:'--info',off:'--dim',idle:'--dim'};
-const ENG=[['gemini','GEMINI'],['openrouter','OPENROUTER'],['local','LOCAL MODEL'],['speech','SPEECH ENGINE']];
+let ENG=[['gemini','GEMINI'],['openrouter','OPENROUTER'],['local','LOCAL MODEL'],['speech','SPEECH ENGINE']];
+function buildEngines(){const box=$('#engines');box.innerHTML='';ENG.forEach(([k,t])=>{const r=document.createElement('div');r.className='eng';r.id='eng-'+k;r.innerHTML=`<i></i><b>${t}</b><em>--</em><span></span>`;box.appendChild(r)})}
 let S={stats:{},engines:{},timing:{},flags:{},level:0},CFG={labels:{},name:'JARVIS',sounds:true},notes=[],unread=0;
 const ctl={angle:0,last:performance.now(),wave:Array(60).fill(0),blips:Array.from({length:7},()=>({a:Math.random()*6.28,d:.2+Math.random()*.7,hit:0}))};
 function setText(s,t){const e=$(s);if(e.textContent!==t)e.textContent=t}
@@ -144,7 +145,8 @@ function fit(c){const d=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;if(
 const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,w,h);return[x,w,h]}
 /* ---------- messages ---------- */
 function beep(){if(!CFG.sounds)return;try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.frequency.value=880;g.gain.value=.05;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.08)}catch(e){}}
-function addLine(kind,text,brain,seconds,stamp){const o=$('#out'),d=document.createElement('div'),t=esc(text);d.className='line';
+let live=null;
+function addLine(kind,text,brain,seconds,stamp){const o=$('#out'),d=document.createElement('div'),t=esc(text);d.className='line';if(kind==='jarvis'&&live){live.remove();live=null}
 if(kind==='user')d.innerHTML=`<span class='who'>YOU &gt; </span>${t}`;
 else if(kind==='jarvis'){const m=brain?`[${brain}${seconds?' - '+seconds.toFixed(1)+'s':''}${stamp?' - '+stamp:''}]`:(stamp?`[${stamp}]`:'');d.innerHTML=`<span class='who'>${esc(CFG.name.toUpperCase())} &gt; </span>${t}\n<span class='meta'>${m}</span>`;beep()}
 else if(kind==='tool')d.innerHTML=`<span class='meta'>   &gt; ${t}</span>`;
@@ -160,11 +162,13 @@ e.onclick=async()=>{const keep=await fn();if(keep!==false)closeModal(false)};bar
 function closeModal(cancel){const m=$('#modal');if(cancel&&m._cancel)m._cancel();m._cancel=null;m.classList.remove('on');showing=false;nextModal()}
 /* ---------- called from Python ---------- */
 const hud={
-config(c){CFG=c;const r=document.documentElement;r.dataset.theme=c.theme.toLowerCase();r.dataset.accent=c.accent;setText('#name',c.name.toUpperCase());setText('#user',c.user.toUpperCase());
+config(c){CFG=c;if(c.titles&&Object.keys(c.titles).length){ENG=[...Object.entries(c.titles),...ENG];buildEngines()}const r=document.documentElement;r.dataset.theme=c.theme.toLowerCase();r.dataset.accent=c.accent;setText('#name',c.name.toUpperCase());setText('#user',c.user.toUpperCase());
 setText('#avatar',c.user[0].toUpperCase());$('#themeSel').value=c.theme.toUpperCase();$('#accSel').value=c.accent;for(const k of['speak','local_only','think','wake'])$('#sw-'+k).checked=!!c.runtime[k]},
-update(s){S=s;refresh()},message(k,t,b,s,st){addLine(k,t,b,s,st)},clear(){$('#out').innerHTML=''},
+update(s){S=s;refresh()},message(k,t,b,s,st){addLine(k,t,b,s,st)},clear(){$('#out').innerHTML='';live=null},
+stream(t){const o=$('#out');if(!live){live=document.createElement('div');live.className='line';live.innerHTML=`<span class='who'>${esc(CFG.name.toUpperCase())} &gt; </span><span class='lt'></span>`;o.appendChild(live);live.txt=''}live.txt+=t;live.querySelector('.lt').textContent=live.txt;o.scrollTop=o.scrollHeight},
+streamEnd(f){if(live&&!f){live.remove();live=null}},
 load(m){hud.clear();m.forEach(([k,t])=>addLine(k,t,null,null,''))},
-approval(id,q,title){modal(title,`<div class='q'>${esc(q)}</div>`,[['ALLOW',()=>api().answer(id,true),'ok'],['DENY',()=>api().answer(id,false),'bad']],()=>api().answer(id,false))},
+approval(id,q,title,detail){modal(title,`<div class='q'>${esc(q)}</div>`+(detail?`<details style='margin-top:10px'><summary style='cursor:pointer;color:var(--acc)'>SHOW THE FULL CODE</summary><div class='q' style='max-height:260px;overflow:auto;margin-top:6px;border:1px solid var(--grid);padding:8px'>${esc(detail)}</div></details>`:''),[['ALLOW',()=>api().answer(id,true),'ok'],['DENY',()=>api().answer(id,false),'bad']],()=>api().answer(id,false))},
 choose(id,title,items){modal(title,items.map((t,i)=>`<label class='chk'><input type='checkbox' checked data-i='${i}'><span>${esc(t)}</span></label>`).join(''),
 [['SAVE TICKED',()=>api().answer_items(id,[...document.querySelectorAll('#mbody input:checked')].map(e=>items[+e.dataset.i])),'ok'],['SKIP',()=>api().answer_items(id,[]),'bad']],()=>api().answer_items(id,[]))}};
 /* ---------- live panels ---------- */
@@ -181,7 +185,7 @@ hist.forEach((v,i)=>{const hh=Math.max(2,v/peak*(ch-4));x.fillRect(2+i*slot,ch-h
 ENG.forEach(([k,t])=>{const st=e[k]||'idle',r=$('#eng-'+k),sec=(S.timing||{})[k];r.querySelector('i').style.cssText=`background:var(${LIGHT[st]});box-shadow:0 0 9px var(${LIGHT[st]})`;
 r.querySelector('i').classList.toggle('p',['loading','busy','starting'].includes(st));const m=r.querySelector('em');m.textContent=STATUS[st]||st;m.style.color=`var(${LIGHT[st]})`;
 r.querySelector('span').textContent=(CFG.labels[k]||'')+usageText(k)+(sec?'   '+sec.toFixed(1)+'s':'')});
-const ss=['gemini','openrouter','local'].map(k=>e[k]);let st,col;
+const ss=Object.keys(e).filter(k=>k!=='speech').map(k=>e[k]);let st,col;
 if(ss.includes('ok')){const hot=(d.cpu||0)>95||(d.mem_percent||0)>93,weak=['limit','error'].includes(e.gemini);[st,col]=hot?['STRESSED','--warn']:weak?['DEGRADED','--warn']:['OPTIMAL','--ok']}
 else if(ss.some(v=>['starting','loading','busy'].includes(v)))[st,col]=['STARTING','--info'];else[st,col]=['OFFLINE','--bad'];
 const b=$('#sysstat');b.textContent='● '+st;b.style.color=`var(${col})`;$('#dot').style.display=unread?'block':'none';
@@ -247,23 +251,33 @@ async function openChats(){const list=await api().chats();modal('PAST CHATS',lis
 setTimeout(()=>{document.querySelectorAll('[data-o]').forEach(e=>e.onclick=()=>{api().open_chat(e.dataset.o);closeModal(false)});
 document.querySelectorAll('[data-d]').forEach(e=>e.onclick=async()=>{await api().delete_chat(e.dataset.d);e.parentElement.remove()})},50)}
 function openNotes(){unread=0;modal('NOTIFICATIONS',`<div class='q'>${esc(notes.slice(-40).join('\n')||'Nothing yet.')}</div>`,[['CLOSE',()=>true,'']])}
-function openSettings(){modal('SETTINGS',`<div class='q'>Settings live in jarvis_config.py, next to jarvis.py. Change a value there and restart Jarvis.\n\n${esc(Object.entries(CFG.labels).map(([k,v])=>k+': '+v).join('\n'))}</div>`,
-[['OPEN jarvis_config.py',()=>{api().open_config();return false},''],['CLOSE',()=>true,'']])}
+
+
 /* ---------- log, usage and quota ---------- */
 function addLog(lines){const t=$('#termlog');for(const[l,tx]of lines){const d=document.createElement('div');d.className='l '+l;d.textContent=tx;t.appendChild(d)}while(t.children.length>60)t.removeChild(t.firstChild)}
-function usageText(k){const u=S.usage;if(!u)return'';const ms=u.models||[];if(k==='gemini'){const a=ms.reduce((s,m)=>s+m.used,0),l=ms.reduce((s,m)=>s+m.limit,0);return l?'   '+a+'/'+l+' today':''}if(k==='openrouter')return'   '+(u.openrouter||0)+' today';if(k==='local')return'   '+(u.local||0)+' today';return''}
+function extraBrains(){const u=S.usage||{},er=u.errors||{},e=S.engines||{};return Object.entries(CFG.titles||{}).map(([k,t])=>{const n=(u.counts||{})[k]||0,tk=(u.tokens||{})[k];return`<div style='margin:12px 0 4px;color:var(--acc);font-weight:700;letter-spacing:.1em'>${esc(t)}</div><div class='row'>Status<b>${esc(STATUS[e[k]||'idle']||e[k])}</b></div><div class='row'>Requests today<b>${n}</b></div>`+(tk?`<div class='row'>Tokens today<b>${tk.in+tk.out} (${tk.in} in, ${tk.out} out)</b></div>`:'')+(er[k]?`<div class='q' style='color:var(--bad);margin:2px 0 8px'>Last error: ${esc(er[k])}</div>`:'')}).join('')}
+function usageText(k){const u=S.usage;if(!u)return'';const ms=u.models||[];if(k==='gemini'){const a=ms.reduce((s,m)=>s+m.used,0),l=ms.reduce((s,m)=>s+m.limit,0);return l?'   '+a+'/'+l+' today':''}if(k==='openrouter')return'   '+(u.openrouter||0)+' today';if(k==='local')return'   '+(u.local||0)+' today';const n=(u.counts||{})[k]||0,t=(u.tokens||{})[k];return n?'   '+n+' today'+(t?' - '+Math.round((t.in+t.out)/1000)+'k tokens':''):''}
 function openUsage(){const u=S.usage||{models:[]},e=S.engines||{},er=u.errors||{};
 const bar=f=>`<div class='track'><i class='c1${f>.9?' bad':f>.75?' warn':''}' style='width:${Math.min(100,f*100)}%'></i></div>`;
 const st=k=>`<div class='row'>Status<b>${esc(STATUS[e[k]||'idle']||e[k])}</b></div>`;
 const err=k=>er[k]?`<div class='q' style='color:var(--bad);margin:2px 0 8px'>Last error: ${esc(er[k])}</div>`:'';
 const head=t=>`<div style='margin:12px 0 4px;color:var(--acc);font-weight:700;letter-spacing:.1em'>${t}</div>`;
 const gem=(u.models||[]).map(m=>`<div class='row'>${esc(m.name)}<b>${m.used} / ${m.limit} today${m.blocked?' - LIMIT REACHED':''}</b></div>${bar(m.used/m.limit)}`).join('')||'<div class="q">No Gemini key found.</div>';
-modal('BRAIN USAGE & LIMITS',`<div class='q'>Daily counts reset in about ${esc(u.resets||'?')}. Gemini resets at midnight Pacific time. These are this program's own counts, so requests made by other programs with the same key are not included.</div>${head('GEMINI')}${st('gemini')}${gem}${err('gemini')}${head('OPENROUTER (FREE ROUTER)')}${st('openrouter')}<div class='row'>Requests today<b>${u.openrouter||0}</b></div>${err('openrouter')}${head('LOCAL MODEL')}${st('local')}<div class='row'>Requests today<b>${u.local||0}</b></div>${err('local')}`,[['CLOSE',()=>true,'']])}
+modal('BRAIN USAGE & LIMITS',`<div class='q'>Daily counts reset in about ${esc(u.resets||'?')}. Gemini resets at midnight Pacific time. These are this program's own counts, so requests made by other programs with the same key are not included.</div>${head('GEMINI')}${st('gemini')}${gem}${err('gemini')}${head('OPENROUTER (FREE ROUTER)')}${st('openrouter')}<div class='row'>Requests today<b>${u.openrouter||0}</b></div>${err('openrouter')}${head('LOCAL MODEL')}${st('local')}<div class='row'>Requests today<b>${u.local||0}</b></div>${err('local')}${extraBrains()}`,[['CLOSE',()=>true,'']])}
+async function openSettings(){const s=await api().settings_get();let h='';
+for(const g of s.groups){h+=`<div style='margin:14px 0 4px;color:var(--acc);font-weight:700;letter-spacing:.1em'>${esc(g.name)}</div>`;
+for(const f of g.fields){const id='set-'+f.key,tip=esc(f.help||'')+(f.live?'':' (needs a restart)');let c;
+if(f.type==='bool')c=`<input type='checkbox' id='${id}' ${f.value?'checked':''}>`;
+else if(f.type==='choice')c=`<select id='${id}'>${f.options.map(o=>`<option ${o===f.value?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+else c=`<input id='${id}' value='${esc(f.value==null?'':f.value)}' style='width:100%;background:var(--bg);color:var(--text);border:1px solid var(--grid);padding:4px 6px;font:inherit'>`;
+h+=`<div class='frow'><span>${esc(f.label)}<small>${tip}</small></span><span style='flex:0 0 46%;text-align:right'>${c}</span></div>`}}
+modal('SETTINGS',h,[['SAVE',async()=>{const ch={};for(const g of s.groups)for(const f of g.fields){const e=$('#set-'+f.key);if(!e)continue;const v=f.type==='bool'?e.checked:e.value;if(String(v)!==String(f.value==null?'':f.value))ch[f.key]=v}
+const r=Object.keys(ch).length?await api().settings_set(ch):{message:'Nothing was changed.'};addLine('note',r.message,null,null,'');return true},'ok'],['OPEN jarvis_config.py',()=>{api().open_config();return false},''],['CLOSE',()=>true,'']])}
 /* ---------- wiring ---------- */
 function send(){const i=$('#cmd'),t=i.value.trim();if(!t)return;i.value='';api().send(t)}
 function newChat(){hud.clear();api().new_chat()}
 addEventListener('DOMContentLoaded',()=>{
-const box=$('#engines');ENG.forEach(([k,t])=>{const r=document.createElement('div');r.className='eng';r.id='eng-'+k;r.innerHTML=`<i></i><b>${t}</b><em>--</em><span></span>`;box.appendChild(r)});
+buildEngines();
 $('#send').onclick=send;$('#cmd').onkeydown=e=>{if(e.key==='Enter')send()};$('#mic').onclick=()=>api().talk();$('#stop').onclick=()=>api().stop();$('#radar').onclick=()=>api().talk();
 $('#b-new').onclick=newChat;$('#b-files').onclick=openFiles;$('#b-restart').onclick=()=>api().restart();$('#b-chats').onclick=openChats;$('#b-learn').onclick=()=>api().learn();
 $('#bell').onclick=openNotes;$('#gear').onclick=openSettings;$('#b-usage').onclick=openUsage;

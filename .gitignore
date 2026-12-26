@@ -1,6 +1,30 @@
+# Personal settings and private data: never commit these
+jarvis_config.py
+agent_files/
+agent_browser_profile/
+agent_whatsapp_profile/
 .env
+*.key
+
+# Your own plugins stay private. The example is kept.
+plugins/*
+!plugins/example_dice.py
+
+# Voices and models are large
+*.onnx
+*.onnx.json
+*.wav
+piper/
+voices/
+models/
+
+# Python and editors
 __pycache__/
 *.pyc
 .venv/
 venv/
-jarvis_config.py
+.idea/
+.vscode/
+*.log
+*.bak
+*.zip

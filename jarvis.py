@@ -29,6 +29,7 @@ import jarvis_background as background
 import jarvis_senses as senses
 import jarvis_speech as speech
 import jarvis_usage as usage
+import jarvis_brains as extrabrains
 # the window (jarvis_web or jarvis_ui) is chosen inside main()
 
 IS_WINDOWS = sys.platform == "win32"
@@ -85,9 +86,19 @@ WINDOWS_RATE = 0
 WINDOWS_VOLUME = 100
 PIPER_EXE = ""
 PIPER_VOICE = ""
+BRAIN_ORDER = ["anthropic", "gemini", "groq", "cerebras", "mistral", "nvidia", "openrouter"]   # who answers first
+ANTHROPIC_ENABLED = True                  # used only when ANTHROPIC_API_KEY is set
+ANTHROPIC_MODEL = "claude-sonnet-5-5"     # or claude-haiku-5-5 to spend less
+ANTHROPIC_DAILY_TOKEN_LIMIT = 200000      # your own daily cap, to protect your credit
+GROQ_MODEL = "openai/gpt-oss-120b"
+CEREBRAS_MODEL = "gpt-oss-120b"
+MISTRAL_MODEL = "mistral-small-latest"
+NVIDIA_MODEL = "openai/gpt-oss-20b"
 GEMINI_DAILY_LIMIT = 20                   # free requests per Gemini model per day (learned from quota errors too)
 PIPER_SPEED = 1.0                         # below 1 makes Piper talk faster, for example 0.85
 SPEAK_MAX_CHARS = 600                     # a longer reply is read in part, and the rest stays on screen
+STREAM_TEXT = True                        # show the answer in the output panel while it is being written
+LOCAL_MODEL_MODE = "ask"                  # when the online brains fail: "ask" (a pop-up), "auto" or "never"
 STREAM_REPLIES = True                     # start speaking while Gemini is still writing the answer
 WA_PROFILE = Path.home() / "agent_whatsapp_profile"
 BROWSER_ARGS = ["--no-sandbox"] if (not IS_WINDOWS and os.geteuid() == 0) else []
@@ -111,6 +122,9 @@ try:                                       # your jarvis_config.py replaces the 
 except ImportError:
     pass
 
+import jarvis_settings
+jarvis_settings.apply(globals())          # settings saved from the HUD settings panel win over jarvis_config.py
+
 # ---------- SHARED STATE ----------
 STATE = {"gemini": "starting", "openrouter": "off", "local": "idle",
          "speech": "loading" if PRELOAD_WHISPER else "idle"}      # drives the status lights
@@ -126,6 +140,7 @@ TAINT = {"files": []}                     # files outside agent_files that were 
 # ---------- LOADING AND RESTARTING (all in the background) ----------
 def connect_brains():
     """Create the Gemini and OpenRouter connections. Calling it again resets them."""
+    extrabrains.connect()
     key = os.environ.get("GEMINI_API_KEY")
     if key:
         from google import genai
@@ -210,7 +225,9 @@ def restart_brains():
         connect_brains()
     except Exception as error:
         print("Reconnecting failed:", error)
-    if ensure_ollama():
+    if not (LOCAL_MODEL_MODE == "auto" or PRELOAD_LOCAL or RUNTIME["local_only"]):
+        STATE["local"] = "idle"               # the local model starts only when you allow it
+    elif ensure_ollama():
         try:
             ollama.generate(model=LOCAL_MODEL, prompt="", keep_alive=0)          # unload it
         except Exception:
@@ -309,10 +326,10 @@ def remote_active():
     return getattr(_ctx, "remote", False)
 
 
-def approve(question):
+def approve(question, detail=""):
     if remote_active():
         return False                      # nobody is at the computer to click Allow
-    return UI["app"].approve(question)
+    return UI["app"].approve(question, detail=detail) if detail else UI["app"].approve(question)
 
 
 def notify(text):
@@ -688,7 +705,8 @@ def _gemini_call(history, model):
     )
     client = CLIENTS["gemini_slow"] if (RUNTIME["think"] and CLIENTS["gemini_slow"]) else CLIENTS["gemini"]
     sink = None if remote_active() else getattr(_ctx, "sink", None)
-    if sink is not None:                      # speak while the answer is still being written
+    show = None if remote_active() else getattr(_ctx, "show", None)
+    if sink is not None or show is not None:                      # speak while the answer is still being written
         text, calls = "", []
         for chunk in client.models.generate_content_stream(model=model, contents=contents, config=config):
             content = chunk.candidates[0].content if chunk.candidates else None
@@ -698,7 +716,10 @@ def _gemini_call(history, model):
                 elif getattr(part, "text", None) and not getattr(part, "thought", False):
                     text += part.text
                     if not calls:
-                        sink(part.text)
+                        if sink is not None:
+                            sink(part.text)
+                        if show is not None:
+                            show(part.text)
         return text, calls
     response = client.models.generate_content(model=model, contents=contents, config=config)
     text = response.text or ""
@@ -764,7 +785,7 @@ def ask_local(history):
     return message.get("content", ""), calls
 
 
-LIMIT_WORDS = ("429", "resource_exhausted", "quota", "rate limit", "rate-limit", "too many requests", "daily limit")
+LIMIT_WORDS = ("429", "resource_exhausted", "quota", "rate limit", "rate-limit", "too many requests", "daily limit", "credit balance", "insufficient")
 
 
 def classify(error):
@@ -774,7 +795,36 @@ def classify(error):
 
 
 def is_temporary(error):
-    return any(w in str(error) for w in ("503", "504", "UNAVAILABLE", "timed out", "timeout", "Timeout"))
+    return any(w in str(error) for w in ("503", "504", "529", "overloaded", "UNAVAILABLE", "timed out", "timeout", "Timeout"))
+
+
+LOCAL_CHOICE = {"yes": 0.0, "no": 0.0}        # until when you said yes or no to starting the local model
+
+
+class _NoLocal:
+    def chat(self, *args, **kwargs):
+        raise RuntimeError("the local model was not allowed")
+
+
+def local_allowed(failures):
+    """The local model starts only when you allow it (LOCAL_MODEL_MODE). Returns True if it may run now."""
+    if LOCAL_MODEL_MODE == "auto" or PRELOAD_LOCAL or RUNTIME["local_only"]:
+        return True
+    now = time.time()
+    if LOCAL_MODEL_MODE == "never" or now < LOCAL_CHOICE["no"]:
+        return False
+    if now < LOCAL_CHOICE["yes"]:
+        return True
+    why = "; ".join(f"{name}: {message[:90]}" for name, _kind, message in failures) or "there is no internet connection"
+    question = (f"The online brains are not available.\n\n{why}\n\nStart the local model ({LOCAL_MODEL})? It uses memory "
+                "and CPU, and it is slower and weaker.\n\nAllow starts it for the next 10 minutes. "
+                "Deny skips it for 2 minutes.")
+    if approve(question):
+        ensure_ollama()
+        LOCAL_CHOICE["yes"] = time.time() + 600
+        return True
+    LOCAL_CHOICE["no"] = time.time() + 120
+    return False
 
 
 def think(history, use_online):
@@ -786,6 +836,7 @@ def think(history, use_online):
             brains.append(("Gemini", "gemini", ask_gemini, 2))
         if STATE["openrouter"] != "off":
             brains.append(("OpenRouter free", "openrouter", ask_openrouter, 1))
+        brains = extrabrains.order(brains)
         for name, key, ask, tries in brains:
             for attempt in range(tries):
                 try:
@@ -802,6 +853,8 @@ def think(history, use_online):
                     print(f"{name} failed (try {attempt + 1} of {tries}): {error}")
                     if kind == "limit" or not is_temporary(error):
                         break
+    if not local_allowed(failures):
+        return "The online brains are not available, and the local model was not started.", [], "none", failures
     STATE["local"] = "busy"
     try:
         started = time.time()
@@ -827,7 +880,14 @@ def is_name_call(text):
             and all(w in names or w in FILLER for w in words))
 
 def ask_plain(prompt):
+    """Ask one plain question with no tools. The local model is used only if you allowed it."""
+    allowed = LOCAL_MODEL_MODE == "auto" or PRELOAD_LOCAL or RUNTIME["local_only"] or time.time() < LOCAL_CHOICE["yes"]
+    return _ask_plain(prompt, allowed)
+
+
+def _ask_plain(prompt, local_ok):
     """Ask one plain question with no tools. Returns the text, or an empty string if no brain answers."""
+    ollama = globals()["ollama"] if local_ok else _NoLocal()
     use_online = online() and not RUNTIME["local_only"]
     if use_online and CLIENTS["gemini"]:
         types = CLIENTS["types"]
@@ -1065,6 +1125,7 @@ class Engine:
                 streamer = SentenceStreamer() if (RUNTIME["speak"] and STREAM_REPLIES) else None
                 STREAM["streamer"] = streamer
                 _ctx.sink = streamer.feed if streamer else None
+                _ctx.show = self.ui.stream_text if (STREAM_TEXT and hasattr(self.ui, "stream_text")) else None
                 box["result"] = think(list(self.history), use_online)
             except Exception as error:
                 box["error"] = error
@@ -1103,6 +1164,8 @@ class Engine:
                 self.ui.add_message("note", "Stopped.")
                 return
             result = self._think()
+            if hasattr(self.ui, "stream_end"):
+                self.ui.stream_end(final=bool(result and not result[1] and result[2] != "none"))
             if result is None and STREAM.get("streamer"):
                 STREAM["streamer"].cancel()   # do not speak an answer that was dropped
             if result is None:
@@ -1129,7 +1192,7 @@ class Engine:
                 memory.save(CHAT["id"], self.history)     # the chat is saved after every answer
                 if RUNTIME["speak"]:
                     streamer = STREAM.get("streamer")
-                    if streamer is not None and streamer.spoke and brain == "Gemini" and not streamer.dead:
+                    if streamer is not None and streamer.spoke and brain in ("Gemini", "Anthropic") and not streamer.dead:
                         streamer.finish()         # the sentences already spoken are not repeated
                     else:
                         if streamer is not None and streamer.spoke:
@@ -1195,6 +1258,10 @@ def remote_reset(sender):
 
 
 def main():
+    extrabrains.init(lambda name, default=None: globals().get(name, default), STATE, usage, lambda: system_text(),
+                     lambda: [s for s in TOOL_SCHEMAS if s["function"]["name"] in active_names()],
+                     lambda: (None if remote_active() else getattr(_ctx, "sink", None),
+                              None if remote_active() else getattr(_ctx, "show", None)))
     if UI_ENGINE == "html":
         try:
             from jarvis_web import App
@@ -1205,6 +1272,7 @@ def main():
     RUNTIME["wake"] = bool(WAKE_WORD)
     import jarvis_monitor
     labels = {"gemini": GEMINI_MODELS[0], "openrouter": OPENROUTER_MODEL, "local": LOCAL_MODEL, "speech": "whisper tiny"}
+    labels.update(extrabrains.labels())
     app = App(AGENT_NAME, STATE, RUNTIME, access, sounds=SOUNDS, timing=TIMING, labels=labels,
               user_label=USER_LABEL, monitor=jarvis_monitor.Monitor(), theme=UI_THEME, accent=UI_ACCENT)
     UI["app"] = app
@@ -1228,6 +1296,9 @@ def main():
     app.on_new_chat = engine.reset
     app.on_learn = engine.learn
     app.usage = usage.snapshot
+    app.titles = extrabrains.titles()
+    app.settings_get = lambda: jarvis_settings.view(globals())
+    app.settings_set = lambda changes: jarvis_settings.save(changes, globals())
     app.on_open_chat = engine.open_chat
     app.on_delete_chat = memory.delete
     app.chat_list = memory.list_chats

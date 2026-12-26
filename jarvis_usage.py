@@ -11,7 +11,7 @@ FILE = Path.home() / ".jarvis" / "usage.json"
 _lock = threading.Lock()
 CFG = {"models": lambda: [], "blocked": lambda name: False, "limit": 20}
 LAST_ERROR = {}
-_data = {"day": "", "counts": {}, "limits": {}}
+_data = {"day": "", "counts": {}, "limits": {}, "tokens": {}}
 
 
 def _today():
@@ -26,7 +26,7 @@ def _today():
 def _roll():
     day = _today().strftime("%Y-%m-%d")
     if _data["day"] != day:
-        _data["day"], _data["counts"] = day, {}
+        _data["day"], _data["counts"], _data["tokens"] = day, {}, {}
 
 
 def _save():
@@ -45,7 +45,8 @@ def init(models, blocked, default_limit):
     except (OSError, ValueError):
         data = {}
     with _lock:
-        _data.update(day=data.get("day", ""), counts=data.get("counts", {}), limits=data.get("limits", {}))
+        _data.update(day=data.get("day", ""), counts=data.get("counts", {}), limits=data.get("limits", {}),
+                     tokens=data.get("tokens", {}))
         _roll()
 
 
@@ -55,6 +56,23 @@ def count(key):
         _roll()
         _data["counts"][key] = _data["counts"].get(key, 0) + 1
         _save()
+
+
+def add_tokens(key, tokens_in, tokens_out):
+    """Add the tokens a brain used today, so a daily cap can protect your credit."""
+    with _lock:
+        _roll()
+        entry = _data["tokens"].setdefault(key, {"in": 0, "out": 0})
+        entry["in"] += int(tokens_in or 0)
+        entry["out"] += int(tokens_out or 0)
+        _save()
+
+
+def tokens_today(key):
+    with _lock:
+        _roll()
+        entry = _data["tokens"].get(key, {"in": 0, "out": 0})
+        return entry["in"] + entry["out"]
 
 
 def learn_limit(key, error_text):
@@ -75,6 +93,7 @@ def snapshot():
     with _lock:
         _roll()
         counts, limits = dict(_data["counts"]), dict(_data["limits"])
+        tokens = {k: dict(v) for k, v in _data["tokens"].items()}
     now = _today()
     midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     minutes = int((midnight - now).total_seconds() // 60)
@@ -83,5 +102,6 @@ def snapshot():
         key = "gemini:" + name
         models.append({"name": name, "used": counts.get(key, 0), "limit": limits.get(key, CFG["limit"]),
                        "blocked": bool(CFG["blocked"](name))})
-    return {"models": models, "openrouter": counts.get("openrouter", 0), "local": counts.get("local", 0),
+    return {"models": models, "counts": counts, "tokens": tokens,
+            "openrouter": counts.get("openrouter", 0), "local": counts.get("local", 0),
             "resets": f"{minutes // 60}h {minutes % 60}m", "errors": dict(LAST_ERROR)}
