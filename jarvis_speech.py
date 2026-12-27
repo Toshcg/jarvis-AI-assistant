@@ -87,6 +87,7 @@ class PiperEngine:
                                      text=True, encoding="utf-8", cwd=str(Path(exe).parent), creationflags=flags)
         self.lock = threading.Lock()
         self.count = 0
+        self.speed = speed
         atexit.register(self.close)
 
     def alive(self):
@@ -136,6 +137,10 @@ def piper_engine():
         if not piper_ready() or _PIPER["failed"] >= 2:
             return None
         engine = _PIPER["engine"]
+        if engine is not None and engine.speed != float(_s("PIPER_SPEED", 1.0)):
+            with engine.lock:                      # let the sentence being made finish first
+                engine.close()
+            engine = None
         if engine is None or not engine.alive():
             try:
                 engine = _PIPER["engine"] = PiperEngine(Path(_s("PIPER_EXE")), Path(_s("PIPER_VOICE")),
@@ -217,7 +222,18 @@ class Speaker:
         CFG["speaker"] = self
         threading.Thread(target=self._loop, daemon=True).start()
 
+    muted = False
+
+    def hush(self):
+        """Stop talking, and keep quiet for the rest of the answer being written."""
+        self.stop()
+        self.muted = True
+
     def say(self, text):
+        app = CFG["ui"]["app"]
+        if self.muted and app and app.flags.get("thinking"):
+            return
+        self.muted = False
         self.stop_flag.clear()
         text = shorten_for_speech(text)
         parts = split_sentences(text) if piper_ready() else [text]
@@ -311,7 +327,7 @@ class Speaker:
                 import winsound
                 winsound.PlaySound(str(path), winsound.SND_FILENAME)
             else:
-                for player in (["aplay", "-q"], ["paplay"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
+                for player in (["afplay"], ["aplay", "-q"], ["paplay"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
                     if shutil.which(player[0]):
                         self._run(player + [str(path)])
                         break
@@ -368,6 +384,10 @@ class Speaker:
                       + f"$s.Rate = {_s('WINDOWS_RATE', 0)}; $s.Volume = {_s('WINDOWS_VOLUME', 100)}; "
                         "$s.Speak([Console]::In.ReadToEnd())")
             self._run(["powershell", "-NoProfile", "-Command", script], text.encode("utf-8"))
+        elif sys.platform == "darwin":
+            voice = _s("MAC_VOICE", "")
+            args = ["say", "-r", str(_s("MAC_SPEECH_RATE", 185))] + (["-v", voice] if voice else [])
+            self._run(args, text.encode("utf-8"))
         else:
             engine = shutil.which("espeak-ng") or shutil.which("espeak")
             if engine is None:

@@ -502,6 +502,7 @@ if IS_WINDOWS:
 else:
     COMMANDS = {
         "ping": (True, lambda h: ["ping", "-c", "4", h]),
+        "ifconfig": (False, lambda: ["ifconfig"]),
         "nslookup": (True, lambda h: ["nslookup", h]),
         "traceroute": (True, lambda h: ["traceroute", "-n", "-m", "15", h]),
         "ip": (False, lambda: ["ip", "addr"]),

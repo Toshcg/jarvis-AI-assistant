@@ -1,4 +1,5 @@
 """jarvis_quickbar.py - the Ctrl+Shift+J quick command bar. Needs: python -m pip install pynput"""
+import sys
 import threading
 import time
 
@@ -81,6 +82,14 @@ class Bar:
         return {"status": status, "text": text}
 
 
+def _mac_hotkey_wanted():
+    try:
+        import jarvis_config
+        return bool(getattr(jarvis_config, "MAC_HOTKEY", False))
+    except ImportError:
+        return False
+
+
 def install(app):
     """Create the hidden bar. Call before webview.start()."""
     bar = Bar(app)
@@ -150,4 +159,9 @@ def install(app):
 
     app.add_message, app.stream_text, app.quit = add_message, stream_text, quit_all
     bar.window.events.closing += closing
-    jarvis_os.start_hotkey("<ctrl>+<shift>+j", toggle)
+    # the menu item runs in its own thread: on a Mac, calling the page from the menu thread would freeze
+    app.toggle_bar = lambda: threading.Thread(target=toggle, daemon=True).start()
+    if sys.platform != "darwin":
+        jarvis_os.start_hotkey("<ctrl>+<shift>+j", toggle)
+    elif _mac_hotkey_wanted():                  # off by default: the key listener can crash on some Macs
+        jarvis_os.start_hotkey("<cmd>+<shift>+j", toggle)

@@ -40,6 +40,7 @@ import jarvis_brains as extrabrains
 load_dotenv()
 
 IS_WINDOWS = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
 
 # ---------- SETTINGS (jarvis_config.py can replace any of these) ----------
 AGENT_NAME = "Jarvis"
@@ -68,7 +69,7 @@ BROWSER_ALLOW = []                        # sites the live browser may open with
 CODE_TIMEOUT = 10                         # seconds a run_python script may take
 PLUGINS_ENABLED = True                    # load the plugins folder (each plugin still asks approval)
 UI_ENGINE = "html"                        # "html" (pywebview) or "classic" (Tkinter)
-USER_LABEL = "TOSH"                       # the name shown in the window header
+USER_LABEL = ""                           # the name shown in the window header
 UI_THEME = "dark"                         # dark or light
 UI_ACCENT = "BLUE"                        # BLUE, GREEN, AMBER, PURPLE or RED
 THINK_HARDER_LEVEL = "high"               # the thinking level used when Think harder is on
@@ -93,7 +94,7 @@ WINDOWS_RATE = 0
 WINDOWS_VOLUME = 100
 PIPER_EXE = ""
 PIPER_VOICE = ""
-BRAIN_ORDER = ["anthropic", "gemini", "groq", "cerebras", "mistral", "nvidia", "openrouter"]   # who answers first
+BRAIN_ORDER = ["anthropic", "openrouter", "gemini", "groq", "cerebras", "mistral", "nvidia"]   # who answers first
 ANTHROPIC_ENABLED = True                  # used only when ANTHROPIC_API_KEY is set
 ANTHROPIC_MODEL = "claude-sonnet-5-5"     # or claude-haiku-5-5 to spend less
 ANTHROPIC_DAILY_TOKEN_LIMIT = 200000      # your own daily cap, to protect your credit
@@ -109,6 +110,8 @@ LOCAL_MODEL_MODE = "ask"                  # when the online brains fail: "ask" (
 STREAM_REPLIES = True                     # start speaking while Gemini is still writing the answer
 WA_PROFILE = Path.home() / "agent_whatsapp_profile"
 BROWSER_ARGS = ["--no-sandbox"] if (not IS_WINDOWS and os.geteuid() == 0) else []
+STICKY_BRAIN = True                  # keep using the brain that answered last
+STICKY_BRAIN_MINUTES = 60            # then try the first brain again (0 = only when the current one fails)
 
 if IS_WINDOWS:
     APP_CANDIDATES = {"notepad": ["notepad.exe"], "calculator": ["calc.exe"],
@@ -122,6 +125,9 @@ else:
         "firefox": ["firefox", "firefox-esr"],
         "vscode": ["code", "codium"],
     }
+if IS_MAC:
+    APP_CANDIDATES = {"editor": ["TextEdit"], "calculator": ["Calculator"], "terminal": ["Terminal"],
+                      "files": ["Finder"], "safari": ["Safari"], "firefox": ["Firefox"], "vscode": ["Visual Studio Code"]}
 
 try:                                       # your jarvis_config.py replaces the defaults above
     import jarvis_config as _config
@@ -277,22 +283,6 @@ SPEAKER = speech.Speaker()
 STREAM = speech.STREAM
 SentenceStreamer = speech.SentenceStreamer
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 def listen(max_seconds=15, silence_seconds=1.0, threshold=0.01):
     """Record until you stop talking and return the text. None means speech is still loading."""
     if not SPEECH_READY.is_set():
@@ -354,6 +344,12 @@ def notify(text):
 
 
 def find_app(app):
+    if IS_MAC:                                   # Mac apps are .app folders, not programs on the path
+        for name in APP_CANDIDATES.get(app.lower(), []):
+            for folder in ("/Applications", "/System/Applications", "/System/Applications/Utilities", str(Path.home() / "Applications")):
+                if (Path(folder) / f"{name}.app").exists():
+                    return name
+        return None
     for command in APP_CANDIDATES.get(app.lower(), []):
         path = shutil.which(command)
         if path:
@@ -368,6 +364,11 @@ def open_app(app: str):
     path = find_app(app)
     if path is None:
         return f"Error: no {app} program is installed on this computer."
+    if IS_MAC:
+        if not approve(f"Open {app}?"):
+            return "The user denied this request."
+        subprocess.Popen(["open", "-a", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return f"Opened {app}."
     if not approve(f"Open {app}?"):
         return "The user denied this request."
     if IS_WINDOWS:
@@ -971,6 +972,7 @@ class Engine:
     def submit(self, text):
         """Send a message. Works while a request is running."""
         SPEAKER.stop()
+        SPEAKER.muted = False      # a new message: speak again
         self.ui.add_message("user", text)
         if is_name_call(text):                # only its name: answer at once, no AI needed
             self.ui.add_message("jarvis", CALL_REPLY, brain="instant")
@@ -1267,6 +1269,8 @@ def main():
     if not jarvis_os.single_instance():
         print("Jarvis is already running. Look for its tray icon.")
         return
+    import jarvis_secrets
+    jarvis_secrets.load_into_env()          # keys saved from the API KEYS window
     extrabrains.init(lambda name, default=None: globals().get(name, default), STATE, usage, lambda: system_text(),
                      lambda: [s for s in TOOL_SCHEMAS if s["function"]["name"] in active_names()],
                      lambda: (None if remote_active() else getattr(_ctx, "sink", None),

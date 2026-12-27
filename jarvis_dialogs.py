@@ -144,6 +144,8 @@ class Dialogs:
                 path.write_text("# jarvis_config.py - your personal settings. Never share this file.\n", encoding="utf-8")
             if sys.platform == "win32":
                 os.startfile(str(path))
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", str(path)])
             else:
                 subprocess.Popen(["xdg-open", str(path)])
 

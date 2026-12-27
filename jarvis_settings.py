@@ -37,7 +37,7 @@ GROUPS = [
     ("VOICE AND TEXT", [
         ("PIPER_EXE", "Piper program path", "text", None, False, ""),
         ("PIPER_VOICE", "Piper voice file path", "text", None, False, ""),
-        ("PIPER_SPEED", "Piper speed", "float", None, False, "Below 1 is faster"),
+        ("PIPER_SPEED", "Piper speed", "float", None, True, "Below 1 is faster"),
         ("SPEAK_MAX_CHARS", "Most characters read aloud", "int", None, True, ""),
         ("STREAM_REPLIES", "Speak while Gemini is writing", "bool", None, True, ""),
         ("STREAM_TEXT", "Show text while Gemini is writing", "bool", None, True, ""),

@@ -1,4 +1,6 @@
 """jarvis_tray.py - the tray icon. Needs: python -m pip install pystray pillow"""
+import sys
+
 import pystray
 from PIL import Image, ImageDraw
 
@@ -20,9 +22,14 @@ def start(app, name):
 
     menu = pystray.Menu(
         pystray.MenuItem("Open Jarvis", lambda: app.show(), default=True),
+        pystray.MenuItem("Quick bar", lambda: getattr(app, "toggle_bar", app.show)()),
         pystray.MenuItem("Start at login", toggle_login,
                          checked=lambda item: jarvis_os.autostart_file().exists()),
         pystray.MenuItem("Quit", lambda: app.quit()))
-    icon = pystray.Icon("jarvis", image, name, menu)
+    options = {}
+    if sys.platform == "darwin":                # share the window's Cocoa application
+        import AppKit
+        options["darwin_nsapplication"] = AppKit.NSApplication.sharedApplication()
+    icon = pystray.Icon("jarvis", image, name, menu, **options)
     icon.run_detached()
     return icon

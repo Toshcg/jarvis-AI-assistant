@@ -117,7 +117,7 @@ letter-spacing:.1em;cursor:pointer;text-shadow:0 0 6px var(--acc);transition:.15
   <label class='sw'><input type='checkbox' id='sw-wake'><s></s>WAKE WORD (SAY JARVIS)</label>
   <div style='margin-top:8px'><select id='themeSel'><option>DARK</option><option>LIGHT</option></select><select id='accSel'><option>BLUE</option><option>GREEN</option><option>AMBER</option><option>PURPLE</option><option>RED</option></select></div></div></section>
 </aside>
-<main id='centre'><div id='core'>CORE ACTIVE</div><div id='stage'><div id='termlog'></div><canvas id='radar'></canvas></div><button class='btn sm' id='b-usage' style='margin:6px 0'>BRAIN USAGE &amp; LIMITS</button></main>
+<main id='centre'><div id='core'>CORE ACTIVE</div><div id='stage'><div id='termlog'></div><canvas id='radar'></canvas></div><button class='btn sm' id='b-usage' style='margin:6px 0'>BRAIN USAGE &amp; LIMITS</button><button class='btn sm' id='bkeys' style='margin:0 0 6px 0'>API KEYS</button><div style='display:flex;gap:8px;align-items:center;justify-content:center;font-size:12px'>VOICE SPEED<input type='range' id='vspeed' min='0.7' max='1.6' step='0.1' value='1'><span id='vlabel'>1.0x</span><button class='btn sm bad' id='hush' style='width:auto;visibility:hidden'>STOP VOICE</button></div></main>
 <aside id='right'>
  <section class='panel'><h3>SYSTEM // AGENT CONTROLS</h3><div class='body'>
   <button class='btn' id='b-new'>NEW CHAT</button><button class='btn' id='b-files'>FILES &amp; DISKS</button><button class='btn' id='b-restart'>RESTART BRAINS</button>
@@ -189,7 +189,7 @@ const ss=Object.keys(e).filter(k=>k!=='speech').map(k=>e[k]);let st,col;
 if(ss.includes('ok')){const hot=(d.cpu||0)>95||(d.mem_percent||0)>93,weak=['limit','error'].includes(e.gemini);[st,col]=hot?['STRESSED','--warn']:weak?['DEGRADED','--warn']:['OPTIMAL','--ok']}
 else if(ss.some(v=>['starting','loading','busy'].includes(v)))[st,col]=['STARTING','--info'];else[st,col]=['OFFLINE','--bad'];
 const b=$('#sysstat');b.textContent='● '+st;b.style.color=`var(${col})`;$('#dot').style.display=unread?'block':'none';
-const f=S.flags||{};$('#stop').style.display=f.thinking?'block':'none';$('#cmd').placeholder=f.thinking?'TYPE TO ADD TO THIS REQUEST...':'ENTER COMMAND OR QUERY...';
+const f=S.flags||{};$('#stop').style.display=f.thinking?'block':'none';$('#hush').style.visibility=f.speaking?'visible':'hidden';$('#cmd').placeholder=f.thinking?'TYPE TO ADD TO THIS REQUEST...':'ENTER COMMAND OR QUERY...';
 const mic=$('#mic'),ld=e.speech==='loading';mic.disabled=ld||!!f.listening;mic.textContent=ld?'...':f.listening?'REC':'MIC'}
 function sphere(dt0,state,col,now){
 if(now-(ctl.sl||0)<30)return;const dt=Math.min(.1,(now-(ctl.sl||now-30))/1000);ctl.sl=now;
@@ -278,7 +278,7 @@ function send(){const i=$('#cmd'),t=i.value.trim();if(!t)return;i.value='';api()
 function newChat(){hud.clear();api().new_chat()}
 addEventListener('DOMContentLoaded',()=>{
 buildEngines();
-$('#send').onclick=send;$('#cmd').onkeydown=e=>{if(e.key==='Enter')send()};$('#mic').onclick=()=>api().talk();$('#stop').onclick=()=>api().stop();$('#radar').onclick=()=>api().talk();
+$('#send').onclick=send;$('#cmd').onkeydown=e=>{if(e.key==='Enter')send()};$('#mic').onclick=()=>api().talk();$('#stop').onclick=()=>api().stop();$('#bkeys').onclick=async()=>{const have=await api().keys_status();const box=document.createElement('div');box.style.cssText='position:fixed;inset:0;background:#02141aee;z-index:99;overflow:auto;padding:20px;text-align:center';box.innerHTML='<h3>API KEYS</h3><p>Leave a box empty to keep what is there.</p>'+Object.entries(have).map(([n,ok])=>"<div style='margin:6px'><label style='display:inline-block;width:230px;text-align:right'>"+n+(ok?' (set)':'')+"</label> <input type='password' data-k='"+n+"' style='width:320px' autocomplete='off'></div>").join('')+"<p><button class='btn sm' id='ksave' style='width:auto'>SAVE</button> <button class='btn sm' id='kclose' style='width:auto'>CLOSE</button></p><p id='kmsg'></p>";document.body.appendChild(box);box.querySelector('#kclose').onclick=()=>box.remove();box.querySelector('#ksave').onclick=async()=>{const v={};box.querySelectorAll('input').forEach(i=>{if(i.value.trim())v[i.dataset.k]=i.value.trim();i.value=''});const r=await api().keys_save(v);box.querySelector('#kmsg').textContent=r.message}};$('#hush').onclick=()=>api().hush();$('#vspeed').oninput=e=>$('#vlabel').textContent=(+e.target.value).toFixed(1)+'x';$('#vspeed').onchange=e=>api().settings_set({PIPER_SPEED:+(1/e.target.value).toFixed(3)});addEventListener('pywebviewready',async()=>{const s=await api().settings_get();const r=s.groups.flatMap(g=>g.fields).find(x=>x.key==='PIPER_SPEED');if(r&&r.value){$('#vspeed').value=(1/r.value).toFixed(1);$('#vlabel').textContent=(+$('#vspeed').value).toFixed(1)+'x'}});$('#radar').onclick=()=>api().talk();
 $('#b-new').onclick=newChat;$('#b-files').onclick=openFiles;$('#b-restart').onclick=()=>api().restart();$('#b-chats').onclick=openChats;$('#b-learn').onclick=()=>api().learn();
 $('#bell').onclick=openNotes;$('#gear').onclick=openSettings;$('#b-usage').onclick=openUsage;
 for(const k of['speak','local_only','think','wake'])$('#sw-'+k).onchange=e=>api().toggle(k,e.target.checked);

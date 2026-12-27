@@ -266,6 +266,9 @@ class App(ctk.CTk):
                 winsound.MessageBeep()
             except Exception:
                 pass
+        elif self.sounds and sys.platform == "darwin":
+            import subprocess
+            subprocess.Popen(["afplay", "/System/Library/Sounds/Tink.aiff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     def _scroll_end(self):
         def go():

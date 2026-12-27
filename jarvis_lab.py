@@ -181,6 +181,8 @@ def set_volume(percent: str):
         speakers = AudioUtilities.GetSpeakers()
         volume = cast(speakers.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None), POINTER(IAudioEndpointVolume))
         volume.SetMasterVolumeLevelScalar(level / 100, None)
+    elif sys.platform == "darwin":
+        _run(["osascript", "-e", f"set volume output volume {level}"], timeout=10)
     else:
         _run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", f"{level}%"], timeout=10)
     return f"Volume set to {level}%."
@@ -199,6 +201,10 @@ def set_brightness(percent: str):
         result = _run(["powershell", "-NoProfile", "-Command", script], timeout=20)
         if result.returncode != 0:
             return "Error: this screen does not allow brightness changes from software."
+    elif sys.platform == "darwin":
+        result = _run(["brightness", str(level / 100)], timeout=10)      # brew install brightness
+        if result.returncode != 0:
+            return "Error: this Mac screen does not allow brightness changes from software."
     else:
         _run(["brightnessctl", "set", f"{level}%"], timeout=10)
     return f"Brightness set to {level}%."
@@ -216,6 +222,10 @@ def set_wifi(state: str):
                        "admin=" + ("enabled" if word == "on" else "disabled")], timeout=20)
         if result.returncode != 0:
             return "Error: could not change Wi-Fi. Jarvis may need to run as Administrator."
+    elif sys.platform == "darwin":
+        result = _run(["networksetup", "-setairportpower", "en0", word], timeout=15)
+        if result.returncode != 0:
+            return "Error: could not change Wi-Fi on this Mac."
     else:
         _run(["nmcli", "radio", "wifi", word], timeout=15)
     return f"Wi-Fi turned {word}."

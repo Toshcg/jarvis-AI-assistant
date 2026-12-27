@@ -28,6 +28,24 @@ class Api:
     def talk(self):
         self._app.on_talk()
 
+    def keys_status(self):                     # says which keys exist, never what they are
+        import os
+        import jarvis_secrets
+        return {name: bool(os.environ.get(name)) for name in jarvis_secrets.KEY_NAMES}
+
+    def keys_save(self, values):
+        import jarvis_secrets
+        try:
+            result = jarvis_secrets.save(dict(values))
+        except Exception as error:
+            return {"message": f"Could not save ({type(error).__name__})."}
+        result["message"] = result["message"].replace("Press RESTART BRAINS", "Quit and restart Jarvis")
+        return result
+
+    def hush(self):
+        import jarvis_speech
+        jarvis_speech.CFG["speaker"].hush()
+
     def stop(self):
         self._app.on_stop()
 
@@ -101,6 +119,8 @@ class Api:
             path.write_text("# jarvis_config.py - your personal settings. Never share this file.\n", encoding="utf-8")
         if sys.platform == "win32":
             os.startfile(str(path))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(path)])
         else:
             subprocess.Popen(["xdg-open", str(path)])
 

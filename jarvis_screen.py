@@ -67,7 +67,29 @@ def _linux_geometry(win):
     return (int(fields.get("X", 0)), int(fields.get("Y", 0)), width, height) if width > 0 and height > 0 else None
 
 
+MAC_SCRIPT = """tell application "System Events"
+set p to first process whose frontmost is true
+set w to front window of p
+set {x, y} to position of w
+set {wd, ht} to size of w
+return (name of p) & linefeed & (name of w) & linefeed & x & "," & y & "," & wd & "," & ht
+end tell"""
+
+
+def _mac_front():
+    """(geometry, title). Needs Accessibility permission for the Terminal or Python."""
+    done = subprocess.run(["osascript", "-e", MAC_SCRIPT], capture_output=True, text=True, timeout=5)
+    parts = done.stdout.rstrip("\n").split("\n")
+    if len(parts) != 3:
+        return None
+    app, window, numbers = parts
+    geometry = tuple(int(float(n)) for n in numbers.split(","))
+    return geometry, window if _is_own(window) else f"{app}: {window}"
+
+
 def _front():
+    if sys.platform == "darwin":
+        return _mac_front()
     return _windows_front() if IS_WINDOWS else _linux_front()
 
 
@@ -94,7 +116,10 @@ def _target():
         win, title = _last["id"], _last["title"]
     if win is None:
         return None
-    geometry = _windows_geometry(win) if IS_WINDOWS else _linux_geometry(win)
+    if sys.platform == "darwin":
+        geometry = win                          # a Mac entry already holds the position and size
+    else:
+        geometry = _windows_geometry(win) if IS_WINDOWS else _linux_geometry(win)
     return (title, *geometry) if geometry else None
 
 

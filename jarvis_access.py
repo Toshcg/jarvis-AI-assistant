@@ -30,6 +30,9 @@ ROOT_BLOCKED = ({"windows", "program files", "program files (x86)", "programdata
                 else {"etc", "proc", "sys", "dev", "root", "boot", "run", "var"})
 BLOCKED_PARTS = {".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".jarvis", "appdata",
                  "agent_whatsapp_profile"}
+if sys.platform == "darwin":                    # keychains, mail and app data, and the system folders
+    BLOCKED_PARTS |= {"library", "keychains"}
+    ROOT_BLOCKED |= {"system", "library", "private", "bin", "sbin", "usr"}
 BLOCKED_SUFFIXES = {".kdbx", ".pem", ".pfx", ".p12", ".key", ".ppk", ".jks", ".keystore", ".ovpn"}
 BLOCKED_NAMES = {"ntuser.dat", "sam", "wallet.dat", ".env", "jarvis_config.py", ".git-credentials",
                  ".netrc", "shadow", "gshadow"}

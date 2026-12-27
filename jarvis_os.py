@@ -10,6 +10,8 @@ _lock = None
 
 
 def autostart_file():
+    if sys.platform == "darwin":
+        return _mac_plist()
     if IS_WINDOWS:
         return Path(os.environ["APPDATA"]) / r"Microsoft\Windows\Start Menu\Programs\Startup\jarvis.vbs"
     return Path.home() / ".config" / "autostart" / "jarvis.desktop"
@@ -17,6 +19,8 @@ def autostart_file():
 
 def set_autostart(on):
     """Start Jarvis in the tray at login, or stop doing so. Returns the file it wrote or removed."""
+    if sys.platform == "darwin":
+        return _mac_autostart(on)
     path = autostart_file()
     if not on:
         path.unlink(missing_ok=True)
@@ -59,6 +63,10 @@ def start_hotkey(combo, callback):
 
 def focus_window(title):
     """Bring our own window to the front so typing goes into it (Windows)."""
+    if sys.platform == "darwin":
+        import subprocess
+        subprocess.run(["osascript", "-e", "tell application \"System Events\" to set frontmost of "
+                        f"(first process whose unix id is {os.getpid()}) to true"], capture_output=True, timeout=5)
     if IS_WINDOWS:
         import ctypes
         user32 = ctypes.windll.user32
@@ -67,3 +75,24 @@ def focus_window(title):
             user32.keybd_event(0x12, 0, 0, 0)      # a tap of Alt lets Windows allow the focus change
             user32.keybd_event(0x12, 0, 2, 0)
             user32.SetForegroundWindow(handle)
+
+
+# ---------- macOS ----------
+def _mac_plist():
+    return Path.home() / "Library" / "LaunchAgents" / "com.jarvis.assistant.plist"
+
+
+def _mac_autostart(on):
+    import plistlib
+    path = _mac_plist()
+    if not on:
+        path.unlink(missing_ok=True)
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    (Path.home() / ".jarvis").mkdir(exist_ok=True)
+    log = str(Path.home() / ".jarvis" / "launch.log")
+    with open(path, "wb") as f:
+        plistlib.dump({"Label": "com.jarvis.assistant", "RunAtLoad": True,
+                       "ProgramArguments": [sys.executable, str(HERE / "jarvis.py"), "--tray"],
+                       "WorkingDirectory": str(HERE), "StandardOutPath": log, "StandardErrorPath": log}, f)
+    return path

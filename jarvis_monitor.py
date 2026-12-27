@@ -18,6 +18,9 @@ def cpu_name():
             import winreg
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
                 return winreg.QueryValueEx(key, "ProcessorNameString")[0]
+        if sys.platform == "darwin":
+            out = subprocess.run(["sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True, timeout=5).stdout.strip()
+            return out or "Apple CPU"
         with open("/proc/cpuinfo", encoding="utf-8", errors="ignore") as f:
             for line in f:
                 if line.lower().startswith("model name"):
@@ -140,6 +143,10 @@ class Monitor:
                         info["ssid"] = value
                     elif key == "signal" and value.endswith("%"):
                         info["signal"] = int(value[:-1])
+            elif sys.platform == "darwin":
+                out = subprocess.run(["networksetup", "-getairportnetwork", "en0"], capture_output=True, text=True, timeout=5).stdout
+                if ":" in out and "not associated" not in out.lower():
+                    info.update(up=True, ssid=out.split(":", 1)[1].strip())
             else:
                 out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL", "dev", "wifi"],
                                      capture_output=True, text=True, timeout=5).stdout
