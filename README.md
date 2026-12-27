@@ -1,6 +1,6 @@
 # Jarvis: Personal AI Desktop and Telegram Assistant
 
-> **Status:** Active development | **Platform:** Windows and Linux | **Language:** Python
+> **Status:** Active development | **Platform:** Windows and Linux (macOS experimental, untested) | **Language:** Python
 
 Jarvis is a personal AI assistant written in Python. Talk to it or type to it in a glowing sci-fi HUD window, or message it from your phone over Telegram. It answers on screen and out loud, and it acts on your computer through **70 built-in tools**, with a manual **Allow** click required for anything risky.
 
@@ -31,6 +31,7 @@ Jarvis can use several AI services and moves to the next one when a brain fails 
 ### Voice
 * Speech to text with OpenAI Whisper, run locally.
 * Text to speech with Piper, kept running with its voice loaded and spoken sentence by sentence, starting while Gemini or Claude is still writing. Native Windows and Linux voices are the fallback.
+* A **voice speed** slider and a **STOP VOICE** button in the HUD.
 * An optional hands-free **wake word** ("Jarvis"), off by default. Audio is processed only on your computer.
 
 ### 70 built-in tools
@@ -78,7 +79,7 @@ An optional polling bot lets approved user IDs message Jarvis from a phone. Remo
 * **Approval pop-ups:** writing, moving, copying or deleting files, running scripts or commands, clipboard access, uploads, web requests, browser clicks and typing, loading plugins, and starting the local model all need a manual **Allow**. A script's pop-up starts with what it does in plain words and an automatic risk check, with the full code behind a button.
 * **Access list:** file tools only reach the drives, folders and files you grant (read-only by default). Deleted files go to a recoverable `_jarvis_trash` folder.
 * **Blocklist:** system folders, credential folders (`.ssh`, `.aws`, `.gnupg`), `.env` files, key files and Jarvis's own source and config files are always blocked.
-* **Keys stay out of files:** API keys live in your system's credential store (Windows Credential Manager or the Linux key store). Anything that looks like a key is hidden from tool results, logs and the HUD.
+* **Keys stay out of files:** API keys live in your system's credential store (Windows Credential Manager, macOS Keychain or the Linux key store). Anything that looks like a key is hidden from tool results, logs and the HUD.
 * **Local only mode** keeps prompts and file contents on your machine. After Jarvis reads files outside its own folder, web lookups ask for approval and show exactly what would be sent.
 * **Web requests** block addresses on your own network and never follow redirects automatically. **The live browser** asks once per website, then before every click and typed text, and never types into password fields.
 * **Telegram and scheduled tasks** use only the short remote tool list. Only the user IDs you list are answered.
@@ -87,7 +88,7 @@ An optional polling bot lets approved user IDs message Jarvis from a phone. Remo
 * **Lab and desktop tools** ask before acting. Nmap only reaches addresses in `LAB_TARGETS` (your own computer by default), at most a /24. Only scan systems you are allowed to test.
 * **Security check:** ask Jarvis to run one. It reports administrator rights, plain-text keys, risky remote tools and Git mistakes. It changes nothing.
 * Free AI tiers often use your prompts to improve their models. Use Local only for private work.
-
+* Known issue: Local only does not yet block image uploads. Click Deny on screen or image prompts if you want nothing sent.
 ---
 
 ## Project Structure
@@ -112,7 +113,6 @@ An optional polling bot lets approved user IDs message Jarvis from a phone. Remo
 * `jarvis_config.example.py`: copy it to `jarvis_config.py` for your own settings.
 * `check_install.py`, `brains_check.py`, `extract_jarvis.py`: helper scripts. See `DEVELOPMENT.md`.
 
-> **Never commit** `jarvis_config.py`, `agent_files/`, `agent_browser_profile/` or `agent_whatsapp_profile/`. They are already in `.gitignore`. Jarvis also keeps private data in `~/.jarvis/`, outside the project.
 
 ---
 
@@ -131,15 +131,31 @@ python -m pip install -r requirements-optional.txt
 ```
 For the New features:
 ```bash
-python -m pip install pystray pillow pynput mss
+python -m pip install pystray pillow pynput mss keyring
 python -m pip install pycaw comtypes
 ```
 The second line is for volume control on Windows. Install [Nmap](https://nmap.org) and [Wireshark](https://www.wireshark.org) (for `tshark`) if you want the lab tools. On Kali: `sudo apt install xdotool nmap tshark brightnessctl`.
 
 *(Optional, for offline AI)* Install [Ollama](https://ollama.com) and run `ollama pull llama3.2:1b`.
 
+### macOS 
+Nothing has been tested on a Mac yet, so expect errors and please report them.
+```bash
+git clone https://github.com/Toshcg/jarvis-AI-assistant.git
+cd jarvis-AI-assistant
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt -r requirements-optional.txt
+cp jarvis_config.example.py jarvis_config.py
+python3 jarvis.py
+```
+* In **System Settings > Privacy & Security**, allow Microphone, Accessibility, Screen Recording and Automation for Terminal or Python when asked.
+* The `Cmd+Shift+J` hotkey is off by default because it can crash on some Macs. Turn it on with `MAC_HOTKEY = True`, or open the quick bar from the menu bar icon.
+* Brightness control needs `brew install brightness` and may not work on every screen. Quick bar opacity is Windows only.
+* The memory cap and child-program blocking for Python scripts are Windows only, so read a script before approving it.
+* If it fails to start, try `python3 jarvis.py --no-tray`.
+
 ### Add your keys
-Start Jarvis, click the gear icon, then **API KEYS**, and paste each key. Keys are saved in your system's credential store. You can also use environment variables:
+Start Jarvis, click **API KEYS** next to **BRAIN USAGE & LIMITS**, paste each key, save and restart Jarvis. Keys are saved in your system's credential store. You can also use environment variables:
 
 * **Google Gemini** (the usual main free brain): a free key at [Google AI Studio](https://aistudio.google.com/apikey), saved as `GEMINI_API_KEY`.
 * **Anthropic**: an API key with credit from the Anthropic console, saved as `ANTHROPIC_API_KEY`.
@@ -183,12 +199,13 @@ Bot chats are not end-to-end encrypted, so never send secrets.
 
 ## Testing Status
 
-Jarvis is built and tested by one person on a Windows 11 laptop with 8 GB of RAM. The core assistant, the HUD, the tools, the extra brains, meaning search and the key store have been in regular use. The Telegram bot, scheduled tasks, the webcam, the wake word and the Linux build are newer and less tested. The v5 features are new: the tray, quick bar and screen help have been tried on Windows, the lab and desktop tools have had little testing, and none of v5 has been tested on Linux yet. Please report problems in the Issues tab.
+Jarvis is built and tested by one person on a Windows 11 laptop with 8 GB of RAM. The core assistant, the HUD, the tools, the extra brains, and meaning search have been in regular use. The Telegram bot, scheduled tasks, the webcam, the wake word and the Linux build are newer and less tested. The v5 features are new: the tray, quick bar and screen help have been tried on Windows, the lab and desktop tools have had little testing, and none of v5 has been tested on Linux yet. Please report problems in the Issues tab.
 
 ---
 
 ## Roadmap
 
+* **macOS testing** on real hardware.
 * **Kali Linux testing** of the v5 features on real hardware.
 * **Standalone packaging:** a one-click installer for Windows and Linux.
 * **Guest mode:** a restricted profile so another person can use Jarvis without reaching private files.

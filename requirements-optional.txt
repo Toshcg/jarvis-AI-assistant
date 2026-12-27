@@ -6,3 +6,6 @@ pyserial               # serial devices such as Arduino
 opencv-python          # the webcam
 pystray                # the tray icon
 pillow
+pynput                             # the quick bar hotkey
+pycaw ; sys_platform == "win32"    # volume control on Windows
+comtypes ; sys_platform == "win32"
