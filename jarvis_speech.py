@@ -231,6 +231,10 @@ class Speaker:
 
     def say(self, text):
         app = CFG["ui"]["app"]
+        bar_open = getattr(app, "bar_is_open", None)
+        if getattr(app, "hidden", False) or (bar_open and bar_open()):
+            return                      # quick bar or tray: text only
+        app = CFG["ui"]["app"]
         if self.muted and app and app.flags.get("thinking"):
             return
         self.muted = False

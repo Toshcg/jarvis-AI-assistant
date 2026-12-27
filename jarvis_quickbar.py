@@ -1,4 +1,5 @@
 """jarvis_quickbar.py - the Ctrl+Shift+J quick command bar. Needs: python -m pip install pynput"""
+import re
 import sys
 import threading
 import time
@@ -30,18 +31,26 @@ PAGE = """<meta charset="utf-8"><style>
 body{margin:0;padding:12px;background:#03141a;color:#cfefff;font:14px Segoe UI,sans-serif;overflow:hidden}
 #row{display:flex;gap:6px}input{flex:1;min-width:0;padding:9px;background:#08242e;color:#fff;border:1px solid #0af;border-radius:6px}
 button{background:#08242e;color:#cfefff;border:1px solid #0af;border-radius:6px;cursor:pointer}
-#out{margin-top:8px;height:200px;overflow:auto;white-space:pre-wrap}#state{color:#7ab;font-size:12px}</style>
+#out{margin-top:8px;height:200px;overflow:auto;white-space:pre-wrap}#state{color:#7ab;font-size:12px}
+#ask{display:none;margin-top:8px}#ask button{padding:7px 22px;margin-right:8px}
+#detail{max-height:70px;margin:0 0 6px;overflow:auto;white-space:pre-wrap;background:#08242e;padding:6px;font:12px Consolas,monospace}
+#question{white-space:pre-wrap;max-height:48px;overflow:auto;margin-bottom:6px}</style>
 <div id="row"><input id="q" placeholder="Ask Jarvis, Enter to send, Esc to close">
-<button id="mic">Voice</button><button id="big">Expand</button></div><div id="state"></div><div id="out"></div>
+<button id="mic">Voice</button><button id="big">Expand</button></div><div id="state"></div><div id="ask"><b id="title"></b><div id="question"></div><pre id="detail"></pre><button id="yes">Allow</button><button id="no">Deny</button></div><div id="out"></div>
 <script>
 const $=id=>document.getElementById(id);
 addEventListener('keydown',e=>{
  if(e.key==='Escape') pywebview.api.dismiss();
  if(e.key==='Enter'&&e.target===$('q')&&$('q').value.trim()){pywebview.api.send($('q').value.trim());$('q').value='';}});
+let asking=0;
+$('yes').onclick=()=>pywebview.api.answer(asking,true);
+$('no').onclick=()=>pywebview.api.answer(asking,false);
 $('mic').onclick=()=>pywebview.api.talk();
 $('big').onclick=()=>pywebview.api.expand();
 addEventListener('pywebviewready',()=>setInterval(async()=>{
  const s=await pywebview.api.state(); $('state').textContent=s.status;
+ const a=s.ask; asking=a?a.id:0; $('ask').style.display=a?'block':'none'; $('out').style.display=a?'none':'block';
+ if(a){$('title').textContent=a.title;$('question').textContent=a.question;$('detail').textContent=a.detail;$('detail').style.display=a.detail?'block':'none';}
  if($('out').textContent!==s.text){$('out').textContent=s.text;$('out').scrollTop=1e9;}},300));
 </script>"""
 
@@ -67,6 +76,8 @@ class Bar:
     def __init__(self, app):
         self.app, self.window, self.visible = app, None, False
         self.lines, self.live = [], ""
+        self.ask, self.asked = None, 0
+        self.reply, self.answered, self.lock = False, threading.Event(), threading.Lock()
 
     # called by the page
     def send(self, text):
@@ -75,11 +86,21 @@ class Bar:
     def talk(self):
         self.app.on_talk()
 
+    def answer(self, ident, ok):
+        if self.ask and ident == self.ask["id"]:
+            self.reply = bool(ok)
+            self.ask = None
+            self.answered.set()
+
+    def deny(self):
+        if self.ask:
+            self.answer(self.ask["id"], False)
+
     def state(self):
         f = self.app.flags
         status = next((k.title() + "..." for k in ("listening", "thinking", "speaking") if f.get(k)), "")
         text = "\n\n".join(self.lines[-6:] + ([self.live] if self.live else []))
-        return {"status": status, "text": text}
+        return {"status": status, "text": text, "ask": self.ask}
 
 
 def _mac_hotkey_wanted():
@@ -95,6 +116,7 @@ def install(app):
     bar = Bar(app)
 
     def hide():
+        bar.deny()                  # closing the bar never means yes
         bar.visible = False
         bar.window.hide()
 
@@ -109,6 +131,33 @@ def install(app):
         jarvis_os.focus_window(TITLE)
         bar.window.evaluate_js("document.getElementById('q').focus()")
 
+    def show():
+        bar.visible = True
+        bar.window.show()
+        time.sleep(0.15)
+        set_window_opacity(TITLE, current_opacity())
+        jarvis_os.focus_window(TITLE)
+
+    hud_approve = app.approve
+
+    def approve(question, title="Jarvis needs your OK", detail=""):
+        """Ask in the bar when it is in use or the HUD is in the tray; otherwise ask in the HUD."""
+        if not (bar.visible or app.hidden):
+            return hud_approve(question, title, detail)
+        with bar.lock:
+            bar.asked += 1
+            bar.answered.clear()
+            bar.reply = False
+            bar.ask = {"id": bar.asked, "question": str(question), "title": str(title), "detail": str(detail)}
+            show()
+            bar.answered.wait()
+            ok = bar.reply
+            if ok and re.search("capture|screenshot", str(question), re.I):
+                bar.window.hide()            # keep the bar out of the picture, then bring it back
+                time.sleep(0.4)
+                threading.Timer(2.0, lambda: bar.visible and show()).start()
+            return ok
+
     def expand():
         hide()
         app.show()
@@ -122,6 +171,9 @@ def install(app):
 
         def state(self):
             return bar.state()
+
+        def answer(self, ident, ok):
+            bar.answer(ident, ok)
 
         def dismiss(self):
             hide()
@@ -149,6 +201,7 @@ def install(app):
 
     def quit_all():
         app.quitting = True
+        bar.deny()
         bar.window.destroy()        # webview only exits when every window is gone
         quit_app()
 
@@ -158,6 +211,8 @@ def install(app):
             return False
 
     app.add_message, app.stream_text, app.quit = add_message, stream_text, quit_all
+    app.approve = approve
+    app.bar_is_open = lambda: bar.visible
     bar.window.events.closing += closing
     # the menu item runs in its own thread: on a Mac, calling the page from the menu thread would freeze
     app.toggle_bar = lambda: threading.Thread(target=toggle, daemon=True).start()

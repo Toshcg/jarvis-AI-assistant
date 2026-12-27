@@ -186,7 +186,7 @@ class App:
 
     def _js(self, code):
         with self._lock:
-            if not self._ready.is_set():
+            if not self._ready.is_set() or self.hidden:
                 self._queue.append(code)
                 return
         self._eval(code)
@@ -337,9 +337,20 @@ class App:
     tray = None
 
     def show(self):
-        self.hidden = False
         if self.window:
             self.window.show()
+        self.hidden = False
+        threading.Thread(target=self._flush_hidden, daemon=True).start()
+
+    def _flush_hidden(self):
+        """Send the HUD what arrived while it was hidden."""
+        with self._lock:
+            if not self._ready.is_set():
+                return
+            waiting = list(self._queue)
+            self._queue.clear()
+        for code in waiting:
+            self._eval(code)
 
     def quit(self):
         self.quitting = True
